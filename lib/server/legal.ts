@@ -87,11 +87,11 @@ export function readLegalOperator(env: Record<string, string | undefined> = proc
 
 function renderOperatorBlock(op: LegalOperatorInfo): string {
   if (!op.configured) {
-    return `<p class="notice">Die Betreiberangaben sind auf dieser Instanz noch nicht über die Server-Umgebungsvariable <code>AFFENTRADER_IMPRESSUM_JSON</code> hinterlegt.</p>`;
+    return `<p class="notice">Betreiberangaben nicht hinterlegt (<code>AFFENTRADER_IMPRESSUM_JSON</code>).</p>`;
   }
   const lines = [
     op.name ? `<strong>${escapeHtml(op.name)}</strong>` : "",
-    op.businessName ? `Geschäftsbezeichnung: ${escapeHtml(op.businessName)}` : "",
+    op.businessName ? escapeHtml(op.businessName) : "",
     op.street ? escapeHtml(op.street) : "",
     op.city ? escapeHtml(op.city) : "",
     op.country ? escapeHtml(op.country) : "",
@@ -101,26 +101,26 @@ function renderOperatorBlock(op: LegalOperatorInfo): string {
 
 function renderContactBlock(op: LegalOperatorInfo): string {
   if (!op.configured || (!op.phone && !op.email)) {
-    return `<p class="muted">Kontaktdaten sind auf dieser Instanz noch nicht konfiguriert.</p>`;
+    return `<p class="muted">Nicht hinterlegt.</p>`;
   }
   const telHref = sanitizeTelHref(op.phone);
   const mailHref = sanitizeMailHref(op.email);
   const rows: string[] = [];
-  if (op.phone) {
-    rows.push(
-      telHref
-        ? `<p>Telefon: <a href="${escapeHtml(telHref)}">${escapeHtml(op.phone)}</a></p>`
-        : `<p>Telefon: ${escapeHtml(op.phone)}</p>`,
-    );
-  }
   if (op.email) {
     rows.push(
       mailHref
-        ? `<p>E-Mail: <a href="${escapeHtml(mailHref)}">${escapeHtml(op.email)}</a></p>`
-        : `<p>E-Mail: ${escapeHtml(op.email)}</p>`,
+        ? `E-Mail: <a href="${escapeHtml(mailHref)}">${escapeHtml(op.email)}</a>`
+        : `E-Mail: ${escapeHtml(op.email)}`,
     );
   }
-  return rows.join("");
+  if (op.phone) {
+    rows.push(
+      telHref
+        ? `Telefon: <a href="${escapeHtml(telHref)}">${escapeHtml(op.phone)}</a>`
+        : `Telefon: ${escapeHtml(op.phone)}`,
+    );
+  }
+  return `<p>${rows.join("<br>")}</p>`;
 }
 
 function legalShell(title: string, activePath: LegalPagePath, bodyHtml: string, env: Record<string, string | undefined> = process.env): string {
@@ -162,6 +162,14 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;back
 .callout p{color:#e7d5b5;margin:4px 0 0}
 .notice{border:1px solid #354157;background:#101520;border-radius:10px;padding:12px 14px;color:#c7d1e0}
 .muted{color:#8c97a8}
+details.more{margin-top:20px;border-top:1px solid #262e3d;padding-top:12px}
+details.more summary{cursor:pointer;color:#8c97a8;font-size:13px;list-style:none;display:inline-flex;align-items:center;gap:6px}
+details.more summary::-webkit-details-marker{display:none}
+details.more summary::before{content:"▸";font-size:11px;opacity:.75;transition:transform .15s}
+details.more[open] summary::before{transform:rotate(90deg)}
+details.more summary:hover{color:#c7d1e0}
+details.more .more-body{margin-top:10px;font-size:13px;color:#8c97a8}
+details.more .more-body p{color:#8c97a8;margin:6px 0}
 .foot{margin-top:26px;padding-top:14px;border-top:1px solid #262e3d;display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;font-size:13px;color:#8c97a8}
 .foot a{color:#adcaff;text-decoration:none}
 .foot a:hover{text-decoration:underline}
@@ -171,17 +179,11 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;back
 
 export function renderImpressumPage(env: Record<string, string | undefined> = process.env): string {
   const op = readLegalOperator(env);
-  const businessClause = op.businessName ? ` unter der Geschäftsbezeichnung ${escapeHtml(op.businessName)}` : "";
-  const operatorIntro = op.configured
-    ? `AffenTerminal ist eine browserbasierte Charting-, Marktdaten- und Analyse-Software von ${escapeHtml(op.name)}${businessClause}.`
-    : "AffenTerminal ist eine browserbasierte Charting-, Marktdaten- und Analyse-Software.";
-
-  const vatSection = op.vatId
-    ? `<h2>Umsatzsteuer-Identifikationsnummer</h2><p>Umsatzsteuer-Identifikationsnummer gemäß § 27a UStG: ${escapeHtml(op.vatId)}</p>`
+  const vatLine = op.vatId
+    ? `<h2>USt-IdNr.</h2><p>Gemäß § 27a UStG: ${escapeHtml(op.vatId)}</p>`
     : "";
-
-  const mstvSection = op.configured
-    ? `<h2>Verantwortlich für den Inhalt nach § 18 Abs. 2 MStV</h2>${renderOperatorBlock(op)}`
+  const mstvLine = op.configured
+    ? `<p>Verantwortlich i. S. d. § 18 Abs. 2 MStV: wie oben angegeben.</p>`
     : "";
 
   const body = `<h1>Impressum</h1>
@@ -189,17 +191,15 @@ export function renderImpressumPage(env: Record<string, string | undefined> = pr
 ${renderOperatorBlock(op)}
 <h2>Kontakt</h2>
 ${renderContactBlock(op)}
-${vatSection}
-<h2>Zum Angebot</h2>
-<p>${operatorIntro} Die Anwendung dient ausschließlich der technischen Visualisierung von Marktdaten, Indikatoren und eigenen Analysen. Es werden keine Finanzinstrumente oder Kryptowerte verwahrt, keine Wertpapierorders im eigenen Namen ausgeführt und keine Anlageberatung oder Anlagevermittlung erbracht. Etwaige Verträge mit Börsen, Brokern oder Datenanbietern bestehen ausschließlich zwischen dem Nutzer und dem jeweiligen Drittanbieter.</p>
-<div class="callout"><strong>Wichtiger Hinweis: Keine Anlageberatung</strong><p>Sämtliche dargestellten Kurse, Indikatoren, Strategietests, Screener, Heatmaps, Alarme und Kennzahlen dienen ausschließlich allgemeinen Informationszwecken und stellen weder eine Anlageberatung noch eine Empfehlung zum Kauf oder Verkauf von Wertpapieren, Derivaten oder Kryptowerten dar. <a href="/risikohinweis">Vollständigen Risikohinweis lesen</a>.</p></div>
-${mstvSection}
-<h2>Haftung für Inhalte und externe Links</h2>
-<p>Die Inhalte dieser Web-Anwendung werden mit größtmöglicher Sorgfalt erstellt. Für die Richtigkeit, Vollständigkeit, Verzögerungsfreiheit und Aktualität der aus externen Schnittstellen bezogenen Marktdaten und berechneten Kennzahlen wird jedoch keine Gewähr übernommen. Soweit Verknüpfungen zu externen Websites Dritter enthalten sind, haben wir auf deren Inhalte keinen Einfluss; für die Inhalte verlinkter Seiten ist stets der jeweilige Anbieter oder Betreiber verantwortlich.</p>
-<h2>Urheberrecht</h2>
-<p>Die durch den Seitenbetreiber erstellten Inhalte und Werke unterliegen dem deutschen Urheberrecht. Verwendete Open-Source-Komponenten und Drittanbieter-Marken (u. a. Vela™, PineTS, Börsen- und Marktdatenanbieter) unterliegen den jeweiligen Lizenz- und Markenrechten ihrer Inhaber.</p>
-<h2>Verbraucherstreitbeilegung (§ 36 VSBG)</h2>
-<p>Wir sind weder bereit noch verpflichtet, an Streitbeilegungsverfahren vor einer Verbraucherschlichtungsstelle teilzunehmen.</p>`;
+${vatLine}
+<details class="more">
+  <summary>Weitere rechtliche Hinweise</summary>
+  <div class="more-body">
+    ${mstvLine}
+    <p>Reines Chart- &amp; Analyse-Tool. Keine Anlageberatung, keine Vermittlung, keine Gewähr für externe Marktdaten (<a href="/risikohinweis">Risikohinweis</a>).</p>
+    <p>Keine Teilnahme an Streitbeilegungsverfahren vor einer Verbraucherschlichtungsstelle (§ 36 VSBG).</p>
+  </div>
+</details>`;
 
   return legalShell("Impressum", "/impressum", body, env);
 }
