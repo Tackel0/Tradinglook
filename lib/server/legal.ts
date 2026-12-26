@@ -84,14 +84,20 @@ function renderOperatorBlock(op: LegalOperatorInfo): string {
   if (!op.configured) {
     return `<p class="notice">Betreiberangaben nicht hinterlegt (<code>AFFENTRADER_IMPRESSUM_JSON</code>).</p>`;
   }
-  const lines = [
+  const identityLines = [
     op.name ? `<strong>${escapeHtml(op.name)}</strong>` : "",
     op.businessName ? escapeHtml(op.businessName) : "",
+  ].filter(Boolean);
+  const addressLines = [
     op.street ? escapeHtml(op.street) : "",
     op.city ? escapeHtml(op.city) : "",
     op.country ? escapeHtml(op.country) : "",
   ].filter(Boolean);
-  return `<address>${lines.join("<br>")}</address>`;
+  const identityHtml = identityLines.length ? `<p class="identity">${identityLines.join("<br>")}</p>` : "";
+  const addressHtml = addressLines.length
+    ? `<details class="addr"><summary>Anschrift anzeigen</summary><address>${addressLines.join("<br>")}</address></details>`
+    : "";
+  return `${identityHtml}${addressHtml}`;
 }
 
 function renderContactBlock(op: LegalOperatorInfo): string {
@@ -144,12 +150,15 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;back
 .callout p{color:#e7d5b5;margin:4px 0 0}
 .notice{border:1px solid #354157;background:#101520;border-radius:10px;padding:12px 14px;color:#c7d1e0}
 .muted{color:#8c97a8}
+.identity{color:#d6deea;line-height:1.55;margin:8px 0 4px}
+details.addr{margin:4px 0 8px}
 details.more{margin-top:20px;border-top:1px solid #262e3d;padding-top:12px}
-details.more summary{cursor:pointer;color:#8c97a8;font-size:13px;list-style:none;display:inline-flex;align-items:center;gap:6px}
-details.more summary::-webkit-details-marker{display:none}
-details.more summary::before{content:"▸";font-size:11px;opacity:.75;transition:transform .15s}
-details.more[open] summary::before{transform:rotate(90deg)}
-details.more summary:hover{color:#c7d1e0}
+details.addr summary,details.more summary{cursor:pointer;color:#8c97a8;font-size:13px;list-style:none;display:inline-flex;align-items:center;gap:6px}
+details.addr summary::-webkit-details-marker,details.more summary::-webkit-details-marker{display:none}
+details.addr summary::before,details.more summary::before{content:"▸";font-size:11px;opacity:.75;transition:transform .15s}
+details.addr[open] summary::before,details.more[open] summary::before{transform:rotate(90deg)}
+details.addr summary:hover,details.more summary:hover{color:#c7d1e0}
+details.addr address{margin-top:8px}
 details.more .more-body{margin-top:10px;font-size:13px;color:#8c97a8}
 details.more .more-body p{color:#8c97a8;margin:6px 0}
 .foot{margin-top:26px;padding-top:14px;border-top:1px solid #262e3d;display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;font-size:13px;color:#8c97a8}

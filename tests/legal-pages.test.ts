@@ -51,6 +51,7 @@ describe("legal pages and Impressum env configuration", () => {
     expect(impressumHtml).not.toContain("tel:+49301234567");
     expect(impressumHtml).not.toContain("Telefon:");
     expect(impressumHtml).toContain("href=\"mailto:kontakt@example.test\"");
+    expect(impressumHtml).toContain("<details class=\"addr\">");
     expect(impressumHtml).toContain("<details class=\"more\">");
     expect(impressumHtml).not.toContain("class=\"callout\"");
     expect(impressumHtml).not.toContain("<script>");
