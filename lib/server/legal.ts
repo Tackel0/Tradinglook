@@ -35,11 +35,6 @@ function cleanText(value: unknown, maxLength = 240): string {
   return value.replace(/[\r\n\t]+/g, " ").trim().slice(0, maxLength);
 }
 
-function sanitizeTelHref(phone: string): string {
-  const normalized = phone.replace(/[^\d+]/g, "");
-  return normalized ? `tel:${normalized}` : "";
-}
-
 function sanitizeMailHref(email: string): string {
   const trimmed = email.trim();
   if (!trimmed || /[\s<>'"\\]/.test(trimmed) || !trimmed.includes("@")) return "";
@@ -100,27 +95,14 @@ function renderOperatorBlock(op: LegalOperatorInfo): string {
 }
 
 function renderContactBlock(op: LegalOperatorInfo): string {
-  if (!op.configured || (!op.phone && !op.email)) {
+  if (!op.configured || !op.email) {
     return `<p class="muted">Nicht hinterlegt.</p>`;
   }
-  const telHref = sanitizeTelHref(op.phone);
   const mailHref = sanitizeMailHref(op.email);
-  const rows: string[] = [];
-  if (op.email) {
-    rows.push(
-      mailHref
-        ? `E-Mail: <a href="${escapeHtml(mailHref)}">${escapeHtml(op.email)}</a>`
-        : `E-Mail: ${escapeHtml(op.email)}`,
-    );
-  }
-  if (op.phone) {
-    rows.push(
-      telHref
-        ? `Telefon: <a href="${escapeHtml(telHref)}">${escapeHtml(op.phone)}</a>`
-        : `Telefon: ${escapeHtml(op.phone)}`,
-    );
-  }
-  return `<p>${rows.join("<br>")}</p>`;
+  const mailRow = mailHref
+    ? `E-Mail: <a href="${escapeHtml(mailHref)}">${escapeHtml(op.email)}</a>`
+    : `E-Mail: ${escapeHtml(op.email)}`;
+  return `<p>${mailRow}<br>Direktkontakt: Feedback-Formular in der Anwendung</p>`;
 }
 
 function legalShell(title: string, activePath: LegalPagePath, bodyHtml: string, env: Record<string, string | undefined> = process.env): string {
