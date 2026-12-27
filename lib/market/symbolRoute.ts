@@ -1,5 +1,5 @@
 import { KNOWN_EQUITY_TICKERS } from "@/lib/assetIcon";
-import { expandSearchAliases } from "@/lib/market/symbolAliases";
+import { exactCompanyTicker, expandSearchAliases } from "@/lib/market/symbolAliases";
 import { normalizeInterval, parseInterval } from "@/lib/market/intervals";
 import { providerOf, tickerOf } from "@/lib/symbolId";
 import type { Timeframe } from "@/types/trading";
@@ -120,9 +120,12 @@ export function resolveUrlSymbol(rawSegment: string | undefined | null): string 
     return `${upper}USDT`;
   }
 
-  // 7. Known equity/ETF ticker or clean 1–5 letter US ticker (e.g. /SPY, /QQQ, /NVDA, /AAPL, /TSLA, /PLTR)
-  if (KNOWN_EQUITY_TICKERS.has(upper) || /^[A-Z]{1,5}$/.test(upper)) {
-    return `YF:${upper.replace(".", "-")}`;
+  // 7. Prefer known tickers, then exact company names, then the short ticker fallback.
+  if (KNOWN_EQUITY_TICKERS.has(upper)) return `YF:${upper.replace(".", "-")}`;
+  if (/^[A-Z]{1,5}$/.test(upper)) {
+    const ticker = exactCompanyTicker(upper);
+    if (ticker && KNOWN_EQUITY_TICKERS.has(ticker)) return `YF:${ticker.replace(".", "-")}`;
+    return `YF:${upper}`;
   }
 
   // 8. Exact company name / ISIN / WKN bookmark (e.g. /nvidia -> YF:NVDA, /US67066G1040 -> YF:NVDA, /703000 -> YF:RHM.DE)

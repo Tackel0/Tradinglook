@@ -125,6 +125,9 @@ export interface ChallengeStoreState {
   ) => Promise<{ ok: boolean; error?: string; response?: ChallengeOrderResponse }>;
 }
 
+// Only the latest refresh for the current session may publish a snapshot.
+let refreshVersion = 0;
+
 export const useChallengeStore = create<ChallengeStoreState>((set, get) => ({
   hydrated: false,
   token: null,
@@ -141,11 +144,13 @@ export const useChallengeStore = create<ChallengeStoreState>((set, get) => ({
   hydrate: () => {
     const hashToken = consumeRedditHashToken();
     if (hashToken) {
+      ++refreshVersion;
       writeStoredSession({ token: hashToken, redditUsername: "", tradingMode: "challenge" });
       writeStoredMode("challenge");
       set({
         hydrated: true,
         token: hashToken,
+        loading: false,
         tradingMode: "challenge",
       });
       return;
@@ -182,6 +187,9 @@ export const useChallengeStore = create<ChallengeStoreState>((set, get) => ({
   refresh: async (options = {}) => {
     if (!get().hydrated) get().hydrate();
     const token = get().token;
+    if (get().submitting || (options.silent && get().loading)) return null;
+    const version = ++refreshVersion;
+    const stale = () => version !== refreshVersion || get().token !== token;
     if (!options.silent) set({ loading: true, error: null });
     try {
       const headers: HeadersInit = {};
@@ -190,6 +198,7 @@ export const useChallengeStore = create<ChallengeStoreState>((set, get) => ({
       const data = (await res.json().catch(() => ({}))) as Partial<ChallengeSnapshot> & {
         error?: string;
       };
+      if (stale()) return null;
       if (!res.ok) {
         const errMsg = data.error ?? "Leaderboard konnte nicht geladen werden.";
         set({ loading: false, error: errMsg });
@@ -228,13 +237,15 @@ export const useChallengeStore = create<ChallengeStoreState>((set, get) => ({
       });
       return snapshot;
     } catch {
+      if (stale()) return null;
       set({ loading: false, error: "Netzwerkfehler beim Laden des Leaderboards." });
       return null;
     }
   },
 
   join: async (redditUsername) => {
-    set({ submitting: true, error: null });
+    ++refreshVersion;
+    set({ submitting: true, loading: false, error: null });
     try {
       const res = await fetch("/api/challenge/join", {
         method: "POST",
@@ -275,7 +286,8 @@ export const useChallengeStore = create<ChallengeStoreState>((set, get) => ({
   },
 
   restore: async (token) => {
-    set({ submitting: true, error: null });
+    ++refreshVersion;
+    set({ submitting: true, loading: false, error: null });
     try {
       const res = await fetch("/api/challenge/join", {
         method: "POST",
@@ -317,7 +329,8 @@ export const useChallengeStore = create<ChallengeStoreState>((set, get) => ({
 
   verifyRedditBio: async () => {
     const token = get().token;
-    set({ submitting: true, error: null });
+    ++refreshVersion;
+    set({ submitting: true, loading: false, error: null });
     try {
       const headers: HeadersInit = {};
       if (token) headers["x-challenge-token"] = token;
@@ -350,10 +363,12 @@ export const useChallengeStore = create<ChallengeStoreState>((set, get) => ({
   },
 
   leaveLocal: () => {
+    ++refreshVersion;
     writeStoredSession(null);
     writeStoredMode("paper");
     set({
       token: null,
+      loading: false,
       redditUsername: null,
       tradingMode: "paper",
       me: null,
@@ -367,7 +382,8 @@ export const useChallengeStore = create<ChallengeStoreState>((set, get) => ({
     if (!hasSession) {
       return { ok: false, error: "Bitte zuerst mit deinem Reddit-Usernamen teilnehmen." };
     }
-    set({ submitting: true, error: null });
+    ++refreshVersion;
+    set({ submitting: true, loading: false, error: null });
     try {
       const headers: HeadersInit = { "Content-Type": "application/json" };
       if (token) headers["x-challenge-token"] = token;

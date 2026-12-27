@@ -339,6 +339,12 @@ for (const group of Object.values(POPULAR_BY_EXCHANGE)) {
   }
 }
 
+/** Bookmark resolution must not turn a short ticker into a fuzzy search result. */
+export function exactCompanyTicker(name: string): string | undefined {
+  const matches = RAW_EQUITY_ALIASES.filter(entry => !entry.isDerivative && entry.name.toUpperCase() === name);
+  return matches.length === 1 ? matches[0].ticker : undefined;
+}
+
 /** Look up a clean human-readable asset name for any canonical ticker (e.g. "NVDA" -> "NVIDIA"). */
 export function canonicalAssetDisplayName(ticker: string): string | null {
   const upper = ticker.trim().toUpperCase();

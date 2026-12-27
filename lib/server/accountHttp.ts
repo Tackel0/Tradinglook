@@ -40,6 +40,8 @@ export function accountOrigin(request: NextRequest): string {
 
 export function accountHtml(html: string, status = 200) {
   return new NextResponse(html, { status, headers: { ...accountHeaders,
+    // Error pages contain retry forms. Preserve the POST origin, never the URL path or query.
+    "Referrer-Policy": "strict-origin",
     "Content-Type": "text/html; charset=utf-8",
     "Content-Security-Policy": "default-src 'none'; img-src 'self'; manifest-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
   } });

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Trophy,
   RefreshCw,
@@ -48,6 +48,18 @@ const tone = (value: number) => (value > 0 ? "positive" : value < 0 ? "negative"
 const rankBadge = (rank: number) =>
   rank === 1 ? "🥇" : rank === 2 ? "🥈" : rank === 3 ? "🥉" : `#${rank}`;
 
+function useCopyConfirmation() {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const confirm = () => {
+    window.clearTimeout(timer.current);
+    setCopied(true);
+    timer.current = window.setTimeout(() => setCopied(false), 2200);
+  };
+  return [copied, confirm] as const;
+}
+
 export function ChallengeView({
   compact = false,
   onStartTrading,
@@ -72,9 +84,10 @@ export function ChallengeView({
   const [restoreInput, setRestoreInput] = useState("");
   const [search, setSearch] = useState("");
   const [showToken, setShowToken] = useState(false);
-  const [copiedCode, setCopiedCode] = useState(false);
-  const [copiedVerify, setCopiedVerify] = useState(false);
-  const [copiedLink, setCopiedLink] = useState(false);
+  const [copiedCode, confirmCode] = useCopyConfirmation();
+  const [copiedVerify, confirmVerify] = useCopyConfirmation();
+  const [copiedLink, confirmLink] = useCopyConfirmation();
+  const [shareFallback, setShareFallback] = useState("");
   const [localError, setLocalError] = useState<string | null>(null);
   const [joinSuccess, setJoinSuccess] = useState<string | null>(null);
 
@@ -159,8 +172,7 @@ export function ChallengeView({
     if (!token) return;
     try {
       await navigator.clipboard.writeText(token);
-      setCopiedCode(true);
-      window.setTimeout(() => setCopiedCode(false), 2200);
+      confirmCode();
     } catch {
       setShowToken(true);
     }
@@ -170,8 +182,7 @@ export function ChallengeView({
     if (!me?.verificationCode) return;
     try {
       await navigator.clipboard.writeText(me.verificationCode);
-      setCopiedVerify(true);
-      window.setTimeout(() => setCopiedVerify(false), 2200);
+      confirmVerify();
     } catch {
       // ignore
     }
@@ -189,13 +200,13 @@ export function ChallengeView({
   };
 
   const copyShareLink = async () => {
+    const url = `${window.location.origin}/challenge`;
     try {
-      const url = `${window.location.origin}/challenge`;
       await navigator.clipboard.writeText(url);
-      setCopiedLink(true);
-      window.setTimeout(() => setCopiedLink(false), 2200);
+      setShareFallback("");
+      confirmLink();
     } catch {
-      // ignore clipboard errors
+      setShareFallback(url);
     }
   };
 
@@ -255,6 +266,13 @@ export function ChallengeView({
           ) : null}
         </div>
       </div>
+
+      {shareFallback && (
+        <label role="status">
+          Kopieren fehlgeschlagen. Link manuell kopieren:
+          <input readOnly value={shareFallback} onFocus={(event) => event.currentTarget.select()} />
+        </label>
+      )}
 
       {summary ? (
         <div className="challenge-stats-strip">

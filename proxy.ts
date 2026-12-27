@@ -109,7 +109,8 @@ function login(
 ): NextResponse {
   return new NextResponse(siteLoginPage(next, error, mode, Boolean(googleSettings()), passwordGate, options), { status, headers: {
     ...privateHeaders,
-    ...(mode === "reset" ? { "Referrer-Policy": "no-referrer" } : {}),
+    // Keep the reset token out of Referer without turning the form POST Origin into null.
+    ...(mode === "reset" ? { "Referrer-Policy": "strict-origin" } : {}),
     "Content-Type": "text/html; charset=utf-8",
     "Permissions-Policy": PERMISSIONS_POLICY,
     "Content-Security-Policy": "default-src 'none'; img-src 'self'; manifest-src 'self'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
@@ -286,9 +287,25 @@ export async function proxy(request: NextRequest) {
   }
   const isKnownStaticTopLevel = path === "/" || path === "/terminal" || path === "/konto" || path === "/challenge";
   const isSingleSegment = path.length > 1 && path.indexOf("/", 1) === -1;
-  const response = isSingleSegment && !isKnownStaticTopLevel && !isValidSymbolRoutePath(path)
-    ? NextResponse.rewrite(new URL("/_not-found/404", request.url))
-    : NextResponse.next();
+  if (isSingleSegment && !isKnownStaticTopLevel && !isValidSymbolRoutePath(path)) {
+    // Reply directly. Rewriting to Next's internal not-found path can stall standalone builds.
+    const html = `<!doctype html><html lang="en"><meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      <title>404 · AffenTerminal</title>
+      <style>body{color-scheme:dark;background:#131722;color:#eee;font:1rem system-ui;padding:8vw}a{color:#71bcff}</style>
+      <main><h1>404 · Route Not Found</h1><p>The requested workspace route or market resource could not be found.</p>
+      <a href="/">Chart Workspace</a> · <a href="/terminal">AffenTerminal</a></main></html>`;
+    return new NextResponse(request.method === "HEAD" ? null : html, {
+      status: 404,
+      headers: {
+        ...privateHeaders,
+        "Content-Type": "text/html; charset=utf-8",
+        "Permissions-Policy": PERMISSIONS_POLICY,
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+      },
+    });
+  }
+  const response = NextResponse.next();
   const profile = request.cookies.get(ACCOUNT_SCOPE_COOKIE)?.value ?? "";
   // A late worker or chunk response must not change the profile of an open tab.
   const destination = request.headers.get("sec-fetch-dest");
