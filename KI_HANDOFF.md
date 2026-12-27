@@ -1,5 +1,79 @@
 # KI_HANDOFF.md — AffenTerminal Architecture & Continuity Guide
 
+## Agent Handoff — Projektübergabe & aktueller Stand (2026-12-27)
+
+### Live-Status & Infrastruktur
+- **Repository & Branch:** `Tackel0/affentrader`, Branch `main`, sauberer Stand bei Code-Commit `eab6858`.
+- **CI / CD (GitHub Actions):** `.github/workflows/deploy-azure.yml` zuletzt komplett grün (`completed` / `success`, Run `52005622277` für `eab6858` inkl. Typecheck, Tests, Build, Mobile & Desktop Viewport Audit und Live-Smoke-Test).
+- **Azure Container App (Produktion):** App `affenterminal` in Resource Group `affentrader-rg` (Region `germanywestcentral`, FQDN `affenterminal.livelydesert-dd29fc84.germanywestcentral.azurecontainerapps.io`, Custom Domain `tradinglook.de`).
+- **Aktive Live-Revision:** `affenterminal--r20261226204838-eab68585`.
+- **Konfigurierte Runtime-Env-Variablen in Azure (nur Namen, Werte liegen als Azure-Secrets vor):**
+  - `AFFENTRADER_DATA` (persistentes Datenvolume für Konten, Workspaces, Challenge, Alarme, Feedback)
+  - `AFFENTRADER_SITE_PASSWORD_HASH`, `AFFENTRADER_SITE_SESSION_SECRET`
+  - `AFFENTRADER_IMPRESSUM_JSON` (Betreiberdaten für `/impressum` & `/datenschutz`)
+  - `AFFENTRADER_TOOLBAR_NOTICE_JSON` (konfigurierbarer Support-Hinweis)
+  - `AFFENTRADER_FEEDBACK_EMAIL_JSON` (Azure Communication Services / Resend für Feedback- & Passwort-Reset-E-Mails)
+
+### Umgesetzte Änderungen seit dem letzten Handoff (`bc5b823` → `eab6858`)
+
+- **r/wallstreetbetsGER 100k Trading Challenge (`/challenge`) & Reddit-Verifizierung (`a5b7523`, `1eba4e4`, `68b1908`):**
+  - Server-verifizierte Trading-Challenge (`$100.000` Startkapital, `5×` Hebel, Long & Short, `0,1 %` Gebühr, Live-Leaderboard) unter `/challenge` (`lib/challenge/types.ts`, `lib/server/challenge.ts`, `components/ChallengeView.tsx`, `components/ChallengePageClient.tsx`).
+  - Anti-Squatting-Schutz für Reddit-Nutzernamen über Zero-API-Key **Reddit Bio-Code-Verifizierung** (`/api/challenge/verify`) sowie vollständiges optionales **Reddit OAuth 2.0** (`lib/server/redditChallenge.ts`, `app/api/challenge/reddit/{start,callback}/route.ts`).
+  - Automatische Bindung des Challenge-Kontos an das eingeloggte Benutzerkonto (`ACCOUNT_COOKIE` / `accountId`) für konsistente Synchronisierung zwischen Handy und PC.
+  - Visuelle **On-Chart-Overlays** für Challenge-Positionen, offene Orders und Fills (`hooks/useOverlays.ts`, `components/PositionActions.tsx`, `components/OrderModification.tsx`), direktes Routing der Chart-Buy/Sell-Buttons in die Challenge (`components/ChartTrading.tsx`, `lib/trading/chartTrading.ts`) sowie klare Buying-Power-Warnungen und sichtbare Reject-Gründe (`components/TradingPanel.tsx`).
+  - iOS Safe-Area-Inset und Mobile-Header-Layout auf `/challenge` behoben.
+
+- **Konten, Passwort-Recovery per E-Mail & vollständiger Cross-Device-Sync (`68b1908`, `5a0aec6`):**
+  - Passwort-Zurücksetzen per 30-Minuten-Einmal-Recovery-Link über ACS/Resend (`lib/server/accounts.ts`, `lib/server/feedbackEmail.ts` mit `sendTransactionalEmail` & `buildPasswordResetEmailContent`, `lib/server/accountHttp.ts`, `app/api/account/forgot-password/route.ts`, `app/api/account/reset-password/route.ts`, `lib/server/siteLoginPage.ts`, `proxy.ts`).
+  - Paper-Trading-Kontostand (`usePaperStore.live`) in den automatischen Workspace-Cloud-Sync und das Backup-Schema (`lib/workspace.ts`, `lib/workspaceBackup.ts`) integriert, sodass offene Positionen und Orders geräteübergreifend konsistent bleiben.
+
+- **TradingView-Shortcuts, Watchlist-Cycling, Drawing-Klonen & Timeframe-Handling (`e125d85`, `fea3bcb`, `c225987`):**
+  - Vollständige TradingView-Shortcuts (`lib/chart/workspaceShortcuts.ts`, `components/KeyboardShortcutsModal.tsx`, `components/DrawingRail.tsx`, `components/CommandPalette.tsx`, `hooks/useVelaChart.ts`): `Space` / `Shift+Space` für Watchlist-Cycling, `Alt+T/F/H/V/J/E/B/N` (Zeichenwerkzeuge), `Alt+R/L/M/S`, `Alt+Shift+P/I/H/L/F` (Focus Mode verschoben von `Alt+F` auf `Alt+Shift+F`), `?` Shortcuts-Übersicht.
+  - Direktes Klonen von Zeichnungen per **`Ctrl/Cmd+Drag`** über den idempotenten Vela-Patch `scripts/patch-vela-drawing-clone.mjs` (eingebunden in `scripts/patch-vela-viewport.mjs`) sowie `Ctrl/Cmd+D`.
+  - Automatisch sortierte Timeframe-Favoriten (`sortFavoriteIntervals` in `lib/chart/intervalFavorites.ts`, `components/ChartTools.tsx`, z. B. `12h` vor `1D`), direkte Tastatur-Timeframe-Eingabe (`60`, `1h`, `1D`), Live-Preis + Tages-`%` im Browser-Tab-Titel und optionaler Hintergrund für **Fixed Range Volume Profile (FRVP)**.
+  - Manuellen Kerzenlimit-Picker entfernt zugunsten automatischen unendlichen Historien-Nachladens beim Herauszoomen/Scrollen (`fea3bcb`).
+
+- **Footprint-Suite: Zoom-Out-Stabilität, LTF-Intrabar-Backfill & Pinned Live Footprint Candle (`b50556b`, `f9fc338`, `29337bf`, `a5ff556`, `889b34c`, `73b3afc`):**
+  - Footprint-Zellen, Auto-Row-Step, Kerzenkörper und Labels (`10px`-Gate) bleiben beim starken Herauszoomen stabil und lesbar.
+  - Automatischer **Lower-Timeframe (LTF) Intrabar-Backfill** (`lib/orderflow/footprintLtfBackfill.ts`) lädt tiefere historische Footprint-Daten nach.
+  - Optionale **fixierte Live-Footprint-Kerze (`📌`)** mit konstanter Größe unabhängig vom Chart-Zoom, gestylt als transluzentes Kerzen-Grid mit automatischem Abstand zu VPVR (`889b34c`, `73b3afc`).
+
+- **UI/UX, Frosted Glass, Mobile Chart-Handel & iOS-PWA-Fixes (`6d1ca95`, `26c8a4d`, `525ff70`, `8cefd7d`, `ec6746d`, `70acf8b`, `412e995`, `1cf2fae`, `bd4bab0`, `93861d3`, `7814d90`, `2152eab`, `5d6dd1e`):**
+  - **Orderflow & DOM** fest in der rechten Sidebar angedockt (doppelte Bottom-Tabs entfernt).
+  - **Modern Clean UI** für Desktop & Tablet mit Umschalter **`Oberfläche → Modern (Clean) / Klassisches Overlay`** im Hauptmenü & der Command Palette (`93861d3`, `7814d90`).
+  - Durchgängige **Frosted-Glass-Transparenz** auf Popovers, Sheets, Modals, Zeichenleiste, Favoritenleiste und Währungspille.
+  - **Mobile Chart-Handel Schnellzugriffsleiste** (`PhoneTradingQuickBar`) für Orders, TP/SL und Portfolio-Überblick sowie gesperrtes Touch-Seitenverschieben in Modulen (`2152eab`).
+  - **SymbolSearch:** Zeigt alle Börsen/Venues des aktuellen Assets auf Mobile & Desktop (`26c8a4d`), verhindert ungewolltes Tastatur-Autofokus auf Touch-Geräten und versehentliches Auslösen von Preisalarmen auf der Y-Achse (`525ff70`, `72c2f14`).
+  - **iPhone PWA:** Full-Page-Pinch-Zoom beim Chart-Zoomen unterbunden (`ec6746d`, `70acf8b`), Y-Achsen-Währungspille unter iOS-Statusleiste/Safe-Area positioniert (`412e995`) und unteren iOS-PWA-Spalt durch Entfernung von `position: fixed` auf `html/body` behoben (`5d6dd1e`).
+
+- **Y-Achsen-Währungsumschalter, Elliott-Wave-KI & In-App-Feedback (`1651f27`, `b3b1c3e`, `e125d85`, `89db372`):**
+  - Regelbasierte **Elliott-Wave-KI-Mustererkennung** + Multi-Scale-Pattern-Engine (`1651f27`).
+  - **Y-Achsen-Währungsumschalter** (`USD`/`EUR`/`CHF`/`GBP`/`JPY`) auf Basis von EZB-Referenzkursen (`b3b1c3e`).
+  - **In-App-Feedback-Dialog** (`/api/feedback`) mit E-Mail-Zustellung über Azure Communication Services (`89db372`).
+
+- **Support-Banner & Minimal-Impressum (`a70661e`, `cb2f6c3`, `5a0aec6`, `f107250`, `7fe3b4f`, `325950d`, `51542c5`, `eab6858`):**
+  - Kompakter, kombinierter Support-Eintrag für **Buy Me a Coffee** (`https://buymeacoffee.com/tackel`) und **PayPal Business** (`https://www.paypal.com/ncp/payment/LG9F4X575FJPS`) in einer gemeinsamen Zeile in Sidebar-Banner (`components/ToolbarNotice.tsx`), Mobile-Menü (`components/ChartToolbarOverflow.tsx`), Desktop-Footer (`components/TradingWorkspace.tsx`) und [README.md](README.md).
+  - `/impressum` & `/datenschutz` (`lib/server/legal.ts`) auf das gesetzliche §-5-DDG-Minimum gekürzt: keine Telefonnummer, Anschrift (`<address>`) unter `<details class="addr">` („Anschrift anzeigen“) eingeklappt, optionale Hinweise (§ 18 Abs. 2 MStV, Keine Anlageberatung, § 36 VSBG) unter `<details class="more">` gefaltet.
+
+### Wichtige Leitplanken & CI-Fallstricke für den übernehmenden Agenten
+- **Viewport-Audit-Strings nicht brechen:**
+  - `scripts/verify-mobile-viewports.mjs` sucht im Hauptmenü gezielt nach `"Sync across devices"` → Label `"Sync across devices · Aktiv"` in `components/WorkspaceMenus.tsx` beibehalten.
+  - `tests/mobile-pwa-ui.test.tsx` prüft `getByRole("link", { name: /Buy me a coffee/i })` → `aria-label="Buy me a coffee"` auf `.phone-hub-coffee-link` in `components/ChartToolbarOverflow.tsx` erhalten.
+  - `.github/workflows/deploy-azure.yml` prüft beim Live-Smoke-Test `HTTP 200` und `grep -Fq '<address>'` auf `/impressum` → `<address>`-Tag im HTML von `renderImpressumPage` unbedingt erhalten.
+- **Datenverzeichnis & Test-Isolation:** `lib/server/storage.ts` liest `AFFENTRADER_DATA` (nicht `AFFENTRADER_DATA_DIR`). Neue Server-Tests unbedingt mit `vi.stubEnv("AFFENTRADER_DATA", tempDir)` isolieren, damit keine lokalen `.data/`-Dateien im Repo liegen bleiben.
+- **Vela-Patches:** `scripts/patch-vela-viewport.mjs` (inkl. `patch-vela-drawing-clone.mjs`) patcht die Vela-Bundles idempotent; bei Vela-Updates prüfen.
+- **Zero-Secrets-Regel:** Niemals private E-Mail-Adressen, Betreiber-Adressen, ACS/API-Keys, OAuth-Secrets oder Partner-/Affiliate-Links ins Git-Repo committen; alles Sensitive läuft ausschließlich über Azure-Secrets (`AFFENTRADER_*`).
+- **Windows / PowerShell:** Falls Node lokal im User-Profil liegt, `$env:PATH = "$env:LOCALAPPDATA\Programs\nodejs;$env:PATH"` setzen und `npx.cmd` / `pnpm.cmd` verwenden.
+
+### Optionale nächste Schritte & noch inaktive Integrationen
+1. **Google OAuth & Reddit OAuth 2.0 (Code fertig, nur Credentials fehlen):**
+   - Google: `AFFENTRADER_GOOGLE_CLIENT_ID` und `AFFENTRADER_GOOGLE_CLIENT_SECRET` als GitHub/Azure-Secrets hinterlegen (Callback `/api/account/google/callback`).
+   - Reddit: `AFFENTRADER_REDDIT_CLIENT_ID` und `AFFENTRADER_REDDIT_CLIENT_SECRET` hinterlegen (Callback `/api/challenge/reddit/callback`). Ohne Reddit-OAuth funktioniert bereits die Bio-Code-Verifizierung.
+2. **Feedback-Antwortmöglichkeit verbessern:** Im Feedback-Formular optional die E-Mail eines eingeloggten Nutzers vorausfüllen (mit Hinweis „optional für Rückmeldung“), da anonyme Einsendungen sonst ohne `Reply-To` ankommen.
+3. **End-to-End-UX-Audit auf Produktion:** Isolierten Komplett-Durchlauf auf `tradinglook.de` (Registrierung → Passwort-Reset → Challenge-Anmeldung & Verifizierung → Trades auf Mobile & Desktop → Cross-Device-Sync) fahren und eventuelle Rest-Kanten glätten.
+
+---
+
 ## Manuell prüfen bei pausierter Kontosynchronisierung
 
 - Vorab alle vier Jobs für `3636208` grün. Azure bestätigte `affenterminal--r20261218035627-36362089`. Der bestehende Worker-Diff bleibt unverändert.
