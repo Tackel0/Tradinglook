@@ -12,9 +12,6 @@ A self-hosted charting workspace for crypto, stocks from 18 exchanges, tokenized
   <a href="https://affenterminal.livelydesert-dd29fc84.germanywestcentral.azurecontainerapps.io/">
     <img src="https://img.shields.io/badge/Live%20Web%20App-%C3%96ffnen-089981?style=for-the-badge&logo=safari&logoColor=white" alt="Live Web App öffnen" />
   </a>
-  <a href="https://buymeacoffee.com/tackel">
-    <img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Unterst%C3%BCtzen-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=111111" alt="Buy Me a Coffee – Projekt unterstützen" />
-  </a>
   <a href="https://www.paypal.com/ncp/payment/LG9F4X575FJPS">
     <img src="https://img.shields.io/badge/PayPal-Unterst%C3%BCtzen-00457C?style=for-the-badge&logo=paypal&logoColor=white" alt="Über PayPal unterstützen" />
   </a>
@@ -119,7 +116,7 @@ If you expose the app beyond your own machine, put it behind HTTPS and an authen
 
 ## Support
 
-TradingLook / Affentrader is completely free and open to use in the browser. If it saves you time or money and you'd like to help cover server costs, you can optionally support the project via **[Buy Me a Coffee](https://buymeacoffee.com/tackel)** ☕ or **[PayPal](https://www.paypal.com/ncp/payment/LG9F4X575FJPS)** 💳.
+TradingLook / Affentrader is completely free and open to use in the browser. If it saves you time or money and you'd like to help cover server costs, you can optionally support the project via **[PayPal](https://www.paypal.com/ncp/payment/LG9F4X575FJPS)** 💳.
 
 ## Beyond the original charting core
 

@@ -488,8 +488,7 @@ function Workspace({ deployment, initialSidebar, toolbarNotice }: WorkspaceProps
               onImport={() => workspaceFile.current?.click()}
               deployment={deployment}
               phoneStatus={feedBadge}
-              supportUrl={toolbarNotice?.icon === "coffee" ? toolbarNotice.url : undefined}
-              paypalUrl={toolbarNotice?.icon === "coffee" ? (toolbarNotice.secondaryUrl || "https://www.paypal.com/ncp/payment/LG9F4X575FJPS") : undefined}
+              paypalUrl={toolbarNotice?.icon === "coffee" ? (toolbarNotice.secondaryUrl || toolbarNotice.url || "https://www.paypal.com/ncp/payment/LG9F4X575FJPS") : undefined}
             />
           ) : !focusMode ? <RangeToolbar /> : null}
           {!focusMode ? (
@@ -637,26 +636,15 @@ function Workspace({ deployment, initialSidebar, toolbarNotice }: WorkspaceProps
             Feedback
           </button>
           {toolbarNotice?.icon === "coffee" ? (
-            <>
-              <a
-                href={toolbarNotice.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="footer-support-link"
-                title={toolbarNotice.title}
-              >
-                ☕ Coffee
-              </a>
-              <a
-                href={toolbarNotice.secondaryUrl || "https://www.paypal.com/ncp/payment/LG9F4X575FJPS"}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="footer-support-link"
-                title="Über PayPal unterstützen"
-              >
-                PayPal
-              </a>
-            </>
+            <a
+              href={toolbarNotice.secondaryUrl || toolbarNotice.url || "https://www.paypal.com/ncp/payment/LG9F4X575FJPS"}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="footer-support-link"
+              title="Über PayPal unterstützen"
+            >
+              PayPal
+            </a>
           ) : null}
         </nav>
         <span className="status-divider">·</span>

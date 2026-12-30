@@ -1,6 +1,6 @@
 "use client";
 import {useState} from "react";
-import {MoreHorizontal,Plus,Bell,BellPlus,ChevronsLeft,SlidersHorizontal,Camera,Maximize,PanelRight,Undo2,Redo2,CalendarDays,Wallet,ListTree,Star,LayoutGrid,Terminal,Menu,Download,Coffee,ArrowUpRight,Focus} from "lucide-react";
+import {MoreHorizontal,Plus,Bell,BellPlus,ChevronsLeft,SlidersHorizontal,Camera,Maximize,PanelRight,Undo2,Redo2,CalendarDays,Wallet,ListTree,Star,LayoutGrid,Terminal,Menu,Download,ArrowUpRight,Focus} from "lucide-react";
 import {IconButton} from "./ui";
 import {useDismiss,LayoutMenu,SavedLayoutsMenu,IndicatorTemplateMenu} from "./WorkspaceMenus";
 import {PatternsButton} from "./ChartTools";
@@ -23,7 +23,6 @@ export function ChartToolbarOverflow({toggleSidebar, phone, tablet = false}:{
     openTerminal: () => void;
     openMainMenu: () => void;
     alertCount: number;
-    supportUrl?: string;
     paypalUrl?: string;
   };
 }){
@@ -66,27 +65,15 @@ export function ChartToolbarOverflow({toggleSidebar, phone, tablet = false}:{
         </div>
         <div className="phone-hub-coffee" role="group" aria-label="Projekt unterstützen">
           <a
-            className="phone-hub-coffee-link"
-            aria-label="Buy me a coffee"
-            href={phone.supportUrl || "https://buymeacoffee.com/tackel"}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={()=>setOpen(false)}
-          >
-            <Coffee size={15} aria-hidden="true" />
-            <span className="phone-hub-coffee-label">Coffee</span>
-            <ArrowUpRight size={12} aria-hidden="true" />
-          </a>
-          <span className="phone-hub-coffee-divider" aria-hidden="true" />
-          <a
             className="phone-hub-paypal-cta"
+            aria-label="Über PayPal unterstützen"
             href={phone.paypalUrl || "https://www.paypal.com/ncp/payment/LG9F4X575FJPS"}
             target="_blank"
             rel="noopener noreferrer"
             onClick={()=>setOpen(false)}
           >
-            PayPal
-            <ArrowUpRight size={12} aria-hidden="true" />
+            <span>Über PayPal unterstützen</span>
+            <ArrowUpRight size={13} aria-hidden="true" />
           </a>
         </div>
         <div className="phone-hub-sep" />

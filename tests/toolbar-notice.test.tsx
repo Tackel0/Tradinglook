@@ -71,6 +71,7 @@ describe("ToolbarNotice", () => {
     const coffee = readToolbarNotice({
       AFFENTRADER_TOOLBAR_NOTICE_JSON: JSON.stringify({
         ...SAMPLE_NOTICE,
+        url: "https://buymeacoffee.com/tackel",
         tag: "Support",
         accent: "coffee",
         icon: "coffee",
@@ -80,15 +81,25 @@ describe("ToolbarNotice", () => {
     });
     expect(coffee).toEqual({
       ...SAMPLE_NOTICE,
+      url: "https://www.paypal.com/ncp/payment/LG9F4X575FJPS",
       tag: "Support",
+      highlight: "PayPal",
+      title: "Über PayPal unterstützen",
       accent: "coffee",
       icon: "coffee",
-      secondaryUrl: "https://www.paypal.com/ncp/payment/LG9F4X575FJPS",
-      secondaryLabel: "PayPal",
     });
+
+    expect(
+      readToolbarNotice({
+        AFFENTRADER_TOOLBAR_NOTICE_JSON: JSON.stringify({
+          ...SAMPLE_NOTICE,
+          url: "https://buymeacoffee.com/tackel",
+        }),
+      }),
+    ).toBeNull();
   });
 
-  it("renders unified Buy me a coffee and PayPal buttons inside one compact footer row", async () => {
+  it("strips legacy buymeacoffee.com links and renders only the PayPal support link", async () => {
     render(
       <ToolbarNotice
         notice={{
@@ -100,7 +111,7 @@ describe("ToolbarNotice", () => {
           detail: "Solo-Dev Support",
           highlight: "Coffee",
           suffix: "",
-          title: "Buy me a coffee",
+          title: "Support",
           cooldownHours: 48,
           accent: "coffee",
           icon: "coffee",
@@ -109,8 +120,9 @@ describe("ToolbarNotice", () => {
     );
 
     const links = await screen.findAllByRole("link");
-    expect(links.some((a) => a.getAttribute("href") === "https://buymeacoffee.com/tackel")).toBe(true);
-    expect(links.some((a) => a.getAttribute("href") === "https://www.paypal.com/ncp/payment/LG9F4X575FJPS")).toBe(true);
+    expect(links).toHaveLength(1);
+    expect(links.some((a) => (a.getAttribute("href") ?? "").includes("buymeacoffee.com"))).toBe(false);
+    expect(links[0]?.getAttribute("href")).toBe("https://www.paypal.com/ncp/payment/LG9F4X575FJPS");
   });
 
   it("renders nothing when no notice config is provided", () => {

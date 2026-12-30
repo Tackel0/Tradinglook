@@ -91,6 +91,18 @@ function NoticeCoffeeIcon() {
   );
 }
 
+const DEFAULT_PAYPAL_SUPPORT_URL = "https://www.paypal.com/ncp/payment/LG9F4X575FJPS";
+
+function isBuyMeACoffeeUrl(url: string | undefined): boolean {
+  if (!url) return false;
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return host === "buymeacoffee.com" || host.endsWith(".buymeacoffee.com");
+  } catch {
+    return false;
+  }
+}
+
 export function ToolbarNotice({
   notice,
 }: {
@@ -108,6 +120,24 @@ export function ToolbarNotice({
 
   if (!notice || !visible) return null;
 
+  const cleanSecondary = isBuyMeACoffeeUrl(notice.secondaryUrl) ? "" : (notice.secondaryUrl || "");
+  let primaryUrl = notice.url;
+  let primaryHighlight = notice.highlight;
+  let primaryTitle = notice.title;
+  let secondaryUrl = cleanSecondary;
+  const secondaryLabel = notice.secondaryLabel || "PayPal";
+
+  if (isBuyMeACoffeeUrl(notice.url)) {
+    const isSupportNotice = notice.icon === "coffee" || notice.accent === "coffee" || Boolean(cleanSecondary);
+    if (!isSupportNotice) return null;
+    primaryUrl = cleanSecondary || DEFAULT_PAYPAL_SUPPORT_URL;
+    primaryHighlight = secondaryLabel;
+    primaryTitle = "Über PayPal unterstützen";
+    secondaryUrl = "";
+  } else if (secondaryUrl === primaryUrl) {
+    secondaryUrl = "";
+  }
+
   const handleDismiss = () => {
     try {
       window.localStorage.setItem(TOOLBAR_NOTICE_STORAGE_KEY, String(Date.now()));
@@ -120,10 +150,6 @@ export function ToolbarNotice({
   const hasBadgeIcon = notice.icon === "feather" || notice.icon === "coffee";
   const isSponsored = /anzeige|werbung|partner/i.test(notice.tag);
   const linkRel = isSponsored ? "noopener noreferrer sponsored" : "noopener noreferrer";
-  const secondaryUrl =
-    notice.secondaryUrl ||
-    (notice.icon === "coffee" ? "https://www.paypal.com/ncp/payment/LG9F4X575FJPS" : "");
-  const secondaryLabel = notice.secondaryLabel || "PayPal";
 
   const mainContent = (
     <div className={hasBadgeIcon ? "sidebar-notice-main has-icon" : "sidebar-notice-main"}>
@@ -167,23 +193,23 @@ export function ToolbarNotice({
       {secondaryUrl ? (
         <div className="sidebar-notice-body sidebar-notice-body-dual">
           <a
-            href={notice.url}
+            href={primaryUrl}
             target="_blank"
             rel={linkRel}
             className="sidebar-notice-main-link"
-            title={notice.title}
+            title={primaryTitle}
           >
             {mainContent}
           </a>
           <div className="sidebar-notice-footer sidebar-notice-footer-dual">
             <a
-              href={notice.url}
+              href={primaryUrl}
               target="_blank"
               rel={linkRel}
               className="sidebar-notice-highlight sidebar-notice-action-pill"
-              title={notice.title}
+              title={primaryTitle}
             >
-              {notice.highlight}
+              {primaryHighlight}
             </a>
             <a
               href={secondaryUrl}
@@ -198,15 +224,15 @@ export function ToolbarNotice({
         </div>
       ) : (
         <a
-          href={notice.url}
+          href={primaryUrl}
           target="_blank"
           rel={linkRel}
           className="sidebar-notice-body"
-          title={notice.title}
+          title={primaryTitle}
         >
           {mainContent}
           <div className="sidebar-notice-footer">
-            <strong className="sidebar-notice-highlight">{notice.highlight}</strong>
+            <strong className="sidebar-notice-highlight">{primaryHighlight}</strong>
             <span className="sidebar-notice-cta">
               {notice.suffix || "Ansehen"} <span className="sidebar-notice-arrow" aria-hidden="true">→</span>
             </span>

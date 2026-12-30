@@ -33,6 +33,18 @@ function sanitizeHttpsUrl(value: unknown): string {
   }
 }
 
+const DEFAULT_PAYPAL_SUPPORT_URL = "https://www.paypal.com/ncp/payment/LG9F4X575FJPS";
+
+function isBuyMeACoffeeUrl(url: string): boolean {
+  if (!url) return false;
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return host === "buymeacoffee.com" || host.endsWith(".buymeacoffee.com");
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Liest optional einen dezenten Toolbar-Hinweis aus der Server-Umgebungsvariable
  * `AFFENTRADER_TOOLBAR_NOTICE_JSON`. Ohne gesetzte Variable liefert die Funktion `null`.
@@ -63,9 +75,9 @@ export function readToolbarNotice(
     return null;
   }
 
-  const url = sanitizeHttpsUrl(parsed.url);
-  const highlight = cleanText(parsed.highlight, 60);
-  if (!url || !highlight) return null;
+  const rawUrl = sanitizeHttpsUrl(parsed.url);
+  let highlight = cleanText(parsed.highlight, 60);
+  if (!rawUrl || !highlight) return null;
 
   const rawHours = Number(parsed.cooldownHours);
   const cooldownHours =
@@ -79,8 +91,24 @@ export function readToolbarNotice(
       ? parsed.icon
       : undefined;
 
-  const secondaryUrl = sanitizeHttpsUrl(parsed.secondaryUrl);
-  const secondaryLabel = cleanText(parsed.secondaryLabel, 30);
+  const rawSecondaryUrl = sanitizeHttpsUrl(parsed.secondaryUrl);
+  let secondaryUrl = isBuyMeACoffeeUrl(rawSecondaryUrl) ? "" : rawSecondaryUrl;
+  let secondaryLabel = cleanText(parsed.secondaryLabel, 30);
+  let url = rawUrl;
+  let title = cleanText(parsed.title, 180) || highlight;
+
+  if (isBuyMeACoffeeUrl(rawUrl)) {
+    const isSupportNotice = icon === "coffee" || accent === "coffee" || Boolean(secondaryUrl);
+    if (!isSupportNotice) return null;
+    url = secondaryUrl || DEFAULT_PAYPAL_SUPPORT_URL;
+    highlight = secondaryLabel || "PayPal";
+    title = "Über PayPal unterstützen";
+    secondaryUrl = "";
+    secondaryLabel = "";
+  } else if (secondaryUrl === url) {
+    secondaryUrl = "";
+    secondaryLabel = "";
+  }
 
   return {
     url,
@@ -91,7 +119,7 @@ export function readToolbarNotice(
     detail: cleanText(parsed.detail, 60),
     highlight,
     suffix: cleanText(parsed.suffix, 60),
-    title: cleanText(parsed.title, 180) || highlight,
+    title,
     cooldownHours,
     ...(accent ? { accent } : {}),
     ...(icon ? { icon } : {}),
