@@ -1,3 +1,4 @@
+import type { AllMidsResponse } from "@siebly/hyperliquid-api";
 import {
   bybitMarket,
   hyperliquidDex,
@@ -7,7 +8,7 @@ import {
 } from "@/lib/symbolId";
 import { binanceJson, ticker24h } from "@/lib/server/exchange";
 import { yahooChart, yahooSpark } from "@/lib/server/yahoo";
-import { info as hyperliquidInfo } from "@/lib/server/hyperliquid";
+import { hyperliquidClient } from "@/lib/server/hyperliquid";
 import { bybitTickers } from "@/lib/server/bybit";
 import type { Prices } from "@/lib/trading/broker";
 
@@ -200,8 +201,7 @@ export async function resolveChallengePrices(
       jobs.push(
         (async () => {
           try {
-            const body = dex ? { type: "allMids", dex } : { type: "allMids" };
-            const mids = (await hyperliquidInfo(body, fetcher)) as Record<string, string>;
+            const mids: AllMidsResponse = await hyperliquidClient(fetcher).getAllMids(dex ? { dex } : {});
             for (const item of hlGroup) {
               if (item.dex !== dex) continue;
               const raw = mids?.[item.coin] ?? mids?.[item.coin.toUpperCase()];

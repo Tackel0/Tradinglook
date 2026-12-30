@@ -1,10 +1,10 @@
+import { RestClient, type Candle, type CustomFetch, type GetCandlesRequest, type PerpDex, type PerpMetaAndAssetContexts } from "@siebly/hyperliquid-api";
 import { HYPERLIQUID_MAX_CANDLES, HYPERLIQUID_NATIVES, parseAssets, type HyperliquidAsset } from "@/lib/market/hyperliquid";
 import { isHyperliquidCoin } from "@/lib/symbolId";
 import { candleDayRange, DAY_MS, MINUTE_MS } from "@/lib/market/quoteMetrics";
 import { parseCandles } from "@/lib/market/hyperliquid";
 import type { OHLCV, QuoteRange } from "@/types/trading";
 
-const INFO_URL = "https://api.hyperliquid.xyz/info";
 const DEX_NAME = /^[a-z0-9]{2,12}$/;
 const INTERVALS = HYPERLIQUID_NATIVES.map((n) => n.api);
 
@@ -49,9 +49,13 @@ export async function hyperliquidRange(coin: string, fetcher: typeof fetch = fet
   if (pending) return pending;
   const task = (async () => {
     const incremental = known?.range.complete && to > known.range.to && to - known.range.to <= 10 * MINUTE_MS;
-    const rows = parseCandles(await rangeSlot(() => info({ type: "candleSnapshot", req: {
+    const req: GetCandlesRequest = {
       coin, interval: "1m", startTime: incremental ? known.range.to - MINUTE_MS : from, endTime: to - 1,
-    } }, fetcher)));
+    };
+    // Send the venue's coin identifier unchanged to keep each chart refresh to one request.
+    const rows = parseCandles(await rangeSlot(() =>
+      hyperliquidClient(fetcher).submitRawInfoRequest<Candle[]>({ type: "candleSnapshot", req }),
+    ));
     const merged = new Map((incremental ? known.bars : []).map(bar => [bar.time, bar]));
     for (const bar of rows) merged.set(bar.time, bar);
     const bars = [...merged.values()].filter(bar => bar.time >= from && bar.time + MINUTE_MS <= to).sort((a, b) => a.time - b.time);
@@ -64,20 +68,33 @@ export async function hyperliquidRange(coin: string, fetcher: typeof fetch = fet
   try { return await task; } finally { rangePending.delete(pendingKey); }
 }
 
-/** POST to the public info endpoint with a fixed, validated body. */
+const clients = new WeakMap<typeof fetch, RestClient>();
+
+export function hyperliquidClient(fetcher: typeof fetch = fetch): RestClient {
+  const existing = clients.get(fetcher);
+  if (existing) return existing;
+  const customFetchFn: CustomFetch = async (url, init) => {
+    const response = await fetcher(url, {
+      method: init.method,
+      headers: init.headers,
+      body: init.body,
+      signal: init.signal,
+      cache: "no-store",
+    });
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => {});
+      throw new Error(`Hyperliquid responded with HTTP ${response.status}`);
+    }
+    return response;
+  };
+  const client = new RestClient({ customFetchFn }, { timeout: 15_000 });
+  clients.set(fetcher, client);
+  return client;
+}
+
+/** Send a public info request through the Hyperliquid SDK. */
 export async function info(body: Record<string, unknown>, fetcher: typeof fetch = fetch): Promise<unknown> {
-  const response = await fetcher(INFO_URL, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(15_000),
-    cache: "no-store",
-  });
-  if (!response.ok) {
-    await response.body?.cancel().catch(() => {});
-    throw new Error(`Hyperliquid responded with HTTP ${response.status}`);
-  }
-  return await response.json();
+  return hyperliquidClient(fetcher).submitRawInfoRequest(body);
 }
 
 export interface CandleRequest {
@@ -106,13 +123,10 @@ export async function hyperliquidCandles(r: CandleRequest, fetcher: typeof fetch
   if (hit) return hit;
   const pending = candlePending.get(key);
   if (pending) return pending;
-  const task = info(
-    {
-      type: "candleSnapshot",
-      req: { coin: r.coin, interval: r.interval, startTime, endTime },
-    },
-    fetcher,
-  ).then((data) => remember(key, data));
+  if (!isCandleInterval(r.interval)) throw new HyperliquidValidationError("Unsupported interval.");
+  const req: GetCandlesRequest = { coin: r.coin, interval: r.interval, startTime, endTime };
+  const task = hyperliquidClient(fetcher).submitRawInfoRequest<Candle[]>({ type: "candleSnapshot", req })
+    .then((data) => remember(key, data));
   candlePending.set(key, task);
   try {
     return await task;
@@ -121,9 +135,15 @@ export async function hyperliquidCandles(r: CandleRequest, fetcher: typeof fetch
   }
 }
 
-interface DexRow {
-  name?: string;
-  fullName?: string;
+function isCandleInterval(interval: string): interval is GetCandlesRequest["interval"] {
+  switch (interval) {
+    case "1m": case "3m": case "5m": case "15m": case "30m":
+    case "1h": case "2h": case "4h": case "8h": case "12h":
+    case "1d": case "3d": case "1w": case "1M":
+      return true;
+    default:
+      return false;
+  }
 }
 
 /** Dexes that failed in the most recent refresh, shown to the user instead of hiding silently. */
@@ -136,12 +156,12 @@ async function dexAssets(
   dex: { name: string; fullName: string },
   fetcher: typeof fetch,
 ): Promise<HyperliquidAsset[]> {
-  const body: Record<string, unknown> = { type: "metaAndAssetCtxs" };
-  if (dex.name) body.dex = dex.name;
   let error: unknown;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const [meta, contexts] = (await info(body, fetcher)) as [unknown, unknown];
+      const [meta, contexts]: PerpMetaAndAssetContexts = await hyperliquidClient(fetcher).getPerpAssetContexts(
+        dex.name ? { dex: dex.name } : {},
+      );
       const assets = parseAssets(meta, contexts, dex.name, dex.fullName);
       lastGood.set(dex.name, assets);
       return assets;
@@ -165,8 +185,8 @@ export async function hyperliquidAssets(fetcher: typeof fetch = fetch): Promise<
   try { return await assetsPending; } finally { assetsPending = undefined; }
 }
 async function refreshAssets(fetcher: typeof fetch): Promise<HyperliquidAsset[]> {
-  const dexes = ((await info({ type: "perpDexs" }, fetcher)) as (DexRow | null)[]).filter(
-    (d): d is DexRow & { name: string } => Boolean(d?.name && DEX_NAME.test(d.name)),
+  const dexes = (await hyperliquidClient(fetcher).getPerpDexs()).filter(
+    (d): d is PerpDex => Boolean(d?.name && DEX_NAME.test(d.name)),
   );
   const sources = [{ name: "", fullName: "Hyperliquid" }, ...dexes.map((d) => ({ name: d.name, fullName: d.fullName ?? d.name }))];
   // A few at a time: the public endpoint rate-limits bursts and then drops some dexes.
