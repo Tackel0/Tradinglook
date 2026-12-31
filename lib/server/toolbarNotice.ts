@@ -1,5 +1,5 @@
-export type ToolbarNoticeAccent = "emerald" | "lime" | "coffee";
-export type ToolbarNoticeIcon = "dot" | "feather" | "coffee";
+export type ToolbarNoticeAccent = "emerald" | "lime" | "coffee" | "kofi";
+export type ToolbarNoticeIcon = "dot" | "feather" | "coffee" | "kofi";
 
 export interface ToolbarNoticeConfig {
   url: string;
@@ -46,6 +46,10 @@ function isBuyMeACoffeeUrl(url: string): boolean {
   }
 }
 
+function scrubBmcCopy(text: string): string {
+  return text.replace(/buy\s*me\s*a\s*coffee|buymeacoffee/gi, "Ko-fi");
+}
+
 /**
  * Liest optional einen dezenten Toolbar-Hinweis aus der Server-Umgebungsvariable
  * `AFFENTRADER_TOOLBAR_NOTICE_JSON`. Ohne gesetzte Variable liefert die Funktion `null`.
@@ -83,12 +87,18 @@ export function readToolbarNotice(
   const rawHours = Number(parsed.cooldownHours);
   const cooldownHours =
     Number.isFinite(rawHours) && rawHours > 0 && rawHours <= 720 ? rawHours : 48;
-  const accent: ToolbarNoticeAccent | undefined =
-    parsed.accent === "lime" || parsed.accent === "emerald" || parsed.accent === "coffee"
+  let accent: ToolbarNoticeAccent | undefined =
+    parsed.accent === "lime" ||
+    parsed.accent === "emerald" ||
+    parsed.accent === "coffee" ||
+    parsed.accent === "kofi"
       ? parsed.accent
       : undefined;
-  const icon: ToolbarNoticeIcon | undefined =
-    parsed.icon === "feather" || parsed.icon === "dot" || parsed.icon === "coffee"
+  let icon: ToolbarNoticeIcon | undefined =
+    parsed.icon === "feather" ||
+    parsed.icon === "dot" ||
+    parsed.icon === "coffee" ||
+    parsed.icon === "kofi"
       ? parsed.icon
       : undefined;
 
@@ -97,17 +107,30 @@ export function readToolbarNotice(
   let secondaryLabel = cleanText(parsed.secondaryLabel, 30);
   let url = rawUrl;
   let title = cleanText(parsed.title, 180) || highlight;
+  let lead = cleanText(parsed.lead, 60);
+  let detail = cleanText(parsed.detail, 60);
+  let suffix = cleanText(parsed.suffix, 60);
 
   if (isBuyMeACoffeeUrl(rawUrl)) {
-    const isSupportNotice = icon === "coffee" || accent === "coffee" || Boolean(secondaryUrl);
+    const isSupportNotice =
+      icon === "coffee" ||
+      icon === "kofi" ||
+      accent === "coffee" ||
+      accent === "kofi" ||
+      Boolean(secondaryUrl);
     if (!isSupportNotice) return null;
     url = DEFAULT_KOFI_SUPPORT_URL;
     highlight = "Ko-fi";
     title = "Support me on Ko-fi";
-    if (!secondaryUrl && (icon === "coffee" || accent === "coffee")) {
+    accent = "kofi";
+    icon = "kofi";
+    lead = scrubBmcCopy(lead);
+    detail = scrubBmcCopy(detail);
+    suffix = scrubBmcCopy(suffix);
+    if (!secondaryUrl) {
       secondaryUrl = DEFAULT_PAYPAL_SUPPORT_URL;
       secondaryLabel = "PayPal";
-    } else if (secondaryUrl && !secondaryLabel) {
+    } else if (!secondaryLabel) {
       secondaryLabel = "PayPal";
     }
   }
@@ -122,10 +145,10 @@ export function readToolbarNotice(
     ...(secondaryUrl ? { secondaryUrl } : {}),
     ...(secondaryUrl && secondaryLabel ? { secondaryLabel } : {}),
     tag: cleanText(parsed.tag, 24) || "Anzeige",
-    lead: cleanText(parsed.lead, 60),
-    detail: cleanText(parsed.detail, 60),
+    lead,
+    detail,
     highlight,
-    suffix: cleanText(parsed.suffix, 60),
+    suffix,
     title,
     cooldownHours,
     ...(accent ? { accent } : {}),

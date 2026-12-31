@@ -488,8 +488,8 @@ function Workspace({ deployment, initialSidebar, toolbarNotice }: WorkspaceProps
               onImport={() => workspaceFile.current?.click()}
               deployment={deployment}
               phoneStatus={feedBadge}
-              kofiUrl={toolbarNotice?.icon === "coffee" && toolbarNotice.url.includes("ko-fi.com") ? toolbarNotice.url : "https://ko-fi.com/F8P32D63KK"}
-              paypalUrl={toolbarNotice?.icon === "coffee" ? (toolbarNotice.secondaryUrl || "https://www.paypal.com/ncp/payment/LG9F4X575FJPS") : undefined}
+              kofiUrl={(toolbarNotice?.icon === "kofi" || toolbarNotice?.icon === "coffee") && toolbarNotice.url.includes("ko-fi.com") ? toolbarNotice.url : "https://ko-fi.com/F8P32D63KK"}
+              paypalUrl={toolbarNotice?.icon === "kofi" || toolbarNotice?.icon === "coffee" ? (toolbarNotice.secondaryUrl || "https://www.paypal.com/ncp/payment/LG9F4X575FJPS") : undefined}
             />
           ) : !focusMode ? <RangeToolbar /> : null}
           {!focusMode ? (
@@ -637,7 +637,7 @@ function Workspace({ deployment, initialSidebar, toolbarNotice }: WorkspaceProps
             Feedback
           </button>
           <a
-            href={toolbarNotice?.icon === "coffee" && toolbarNotice.url.includes("ko-fi.com") ? toolbarNotice.url : "https://ko-fi.com/F8P32D63KK"}
+            href={(toolbarNotice?.icon === "kofi" || toolbarNotice?.icon === "coffee") && toolbarNotice.url.includes("ko-fi.com") ? toolbarNotice.url : "https://ko-fi.com/F8P32D63KK"}
             target="_blank"
             rel="noopener noreferrer"
             className="footer-kofi-link"
@@ -646,7 +646,7 @@ function Workspace({ deployment, initialSidebar, toolbarNotice }: WorkspaceProps
             Ko-fi
           </a>
           <a
-            href={toolbarNotice?.icon === "coffee" && toolbarNotice.secondaryUrl ? toolbarNotice.secondaryUrl : "https://www.paypal.com/ncp/payment/LG9F4X575FJPS"}
+            href={(toolbarNotice?.icon === "kofi" || toolbarNotice?.icon === "coffee") && toolbarNotice.secondaryUrl ? toolbarNotice.secondaryUrl : "https://www.paypal.com/ncp/payment/LG9F4X575FJPS"}
             target="_blank"
             rel="noopener noreferrer"
             className="footer-support-link"

@@ -1232,7 +1232,7 @@ function IndicatorSettingsForm({
             .filter(input => indicator.definitionId !== "session-tails" || tailsInputVisible(input.key, draft.inputs))
             .map(input => <IndicatorInputControl key={input.key} input={input} value={draft.inputs[input.key] ?? input.defval}
               onChange={value => setDraft({ ...draft, inputs: { ...draft.inputs, [input.key]: value } })} />)}
-          {!indicator.script && !volumeTails && !["vwap", "tpo-overlay", "footprint", "visible-footprint", "session-profile", "rolling-profile", "cvd", "volume-delta", "vpvr", "depth-heatmap", "liquidation-heatmap", "trade-count", "trade-count-delta", "ctcd", "volume-bubbles", "bar-stats"].includes(indicator.definitionId) ? <label>
+          {!indicator.script && !volumeTails && !["vwap", "tpo-overlay", "live-footprint", "footprint", "visible-footprint", "session-profile", "rolling-profile", "cvd", "volume-delta", "vpvr", "depth-heatmap", "liquidation-heatmap", "trade-count", "trade-count-delta", "ctcd", "volume-bubbles", "bar-stats"].includes(indicator.definitionId) ? <label>
             Price source
             <select value={draft.source} onChange={event => setDraft({ ...draft, source: event.target.value as IndicatorInstance["source"] })}>
               {["close", "open", "high", "low", "hl2", "hlc3"].map(source => <option key={source}>{source}</option>)}
@@ -1246,9 +1246,9 @@ function IndicatorSettingsForm({
             (indicator.definitionId !== "session-profile" || volumeProfileInputVisible(input.key, draft.inputs)) &&
             !(candleFamily && !candlePlot && (CVD_CANDLE_COLORS as readonly string[]).includes(input.key) &&
               !(signedCvdColumns && ["upColor", "downColor"].includes(input.key)))).map(input => <IndicatorInputControl key={input.key} input={input} value={draft.inputs[input.key] ?? input.defval}
-            exactColor={candleFamily} alphaColor={["footprint", "visible-footprint"].includes(indicator.definitionId)}
+            exactColor={candleFamily} alphaColor={["live-footprint", "footprint", "visible-footprint"].includes(indicator.definitionId)}
             onChange={value => setDraft({ ...draft, inputs: { ...draft.inputs, [input.key]: value } })} />)}
-          {!indicator.script && !volumeTails && !["vwap", "tpo-overlay", "footprint", "visible-footprint", "session-profile", "rolling-profile", "vpvr", "depth-heatmap", "liquidation-heatmap", "bar-stats"].includes(indicator.definitionId) && !candlePlot && !countDelta && !signedCvdColumns ? (
+          {!indicator.script && !volumeTails && !["vwap", "tpo-overlay", "live-footprint", "footprint", "visible-footprint", "session-profile", "rolling-profile", "vpvr", "depth-heatmap", "liquidation-heatmap", "bar-stats"].includes(indicator.definitionId) && !candlePlot && !countDelta && !signedCvdColumns ? (
             <>
               <p className="form-section-label">STYLE</p>
               <label>
@@ -1286,18 +1286,18 @@ function IndicatorSettingsForm({
               Edit the source in the Pine editor to customize additional plots.
             </p>
           ) : null}
-          {!["tpo-overlay", "footprint", "visible-footprint", "session-profile", "rolling-profile", "depth-heatmap", "liquidation-heatmap", "bar-stats"].includes(indicator.definitionId) ? <label>
+          {!["tpo-overlay", "live-footprint", "footprint", "visible-footprint", "session-profile", "rolling-profile", "depth-heatmap", "liquidation-heatmap", "bar-stats"].includes(indicator.definitionId) ? <label>
             Values in the status line
             <input type="checkbox" checked={draft.valuesInStatusLine !== false}
               onChange={event => setDraft({ ...draft, valuesInStatusLine: event.target.checked })} />
           </label> : null}
-          {!["tpo-overlay", "footprint", "visible-footprint", "session-profile", "rolling-profile", "volume", "vpvr", "depth-heatmap", "liquidation-heatmap", "bar-stats"].includes(indicator.definitionId) && <label>
+          {!["tpo-overlay", "live-footprint", "footprint", "visible-footprint", "session-profile", "rolling-profile", "volume", "vpvr", "depth-heatmap", "liquidation-heatmap", "bar-stats"].includes(indicator.definitionId) && <label>
             Values on the price scale
             <input type="checkbox" checked={draft.valuesOnPriceScale !== false}
               onChange={event => setDraft({ ...draft, valuesOnPriceScale: event.target.checked })} />
           </label>}
-          {!["tpo-overlay", "footprint", "visible-footprint", "session-profile", "rolling-profile", "volume", "vpvr", "depth-heatmap", "liquidation-heatmap", "bar-stats"].includes(indicator.definitionId) && <p className="form-help">Shows current numeric plots on their own scale. Plot display restrictions and hidden axes take precedence. Crowded labels can be omitted; Data window values remain available.</p>}
-          {!["tpo-overlay", "footprint", "visible-footprint", "session-profile", "rolling-profile", "bar-stats"].includes(indicator.definitionId) && !statusLinePreferences(useChartStore.getState().statusLine).indicatorValues ? <p className="form-help">Indicator values are hidden in Chart settings → Status line. Enable them there to show values for this study.</p> : null}
+          {!["tpo-overlay", "live-footprint", "footprint", "visible-footprint", "session-profile", "rolling-profile", "volume", "vpvr", "depth-heatmap", "liquidation-heatmap", "bar-stats"].includes(indicator.definitionId) && <p className="form-help">Shows current numeric plots on their own scale. Plot display restrictions and hidden axes take precedence. Crowded labels can be omitted; Data window values remain available.</p>}
+          {!["tpo-overlay", "live-footprint", "footprint", "visible-footprint", "session-profile", "rolling-profile", "bar-stats"].includes(indicator.definitionId) && !statusLinePreferences(useChartStore.getState().statusLine).indicatorValues ? <p className="form-help">Indicator values are hidden in Chart settings → Status line. Enable them there to show values for this study.</p> : null}
           <label>
             Visible
             <input

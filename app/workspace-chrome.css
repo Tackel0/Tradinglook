@@ -7996,6 +7996,77 @@ body:has(.trading-app) {
   --notice-badge-fg: #b45309;
 }
 
+.sidebar-notice-card[data-accent="kofi"] {
+  --notice-accent: #72a4f2;
+  --notice-accent-deep: #4f86e8;
+  --notice-pill-text: #a5c6ff;
+  --notice-badge-bg: color-mix(in srgb, #72a4f2 16%, var(--surface2));
+  --notice-badge-fg: #72a4f2;
+  animation: none;
+  border-color: color-mix(in srgb, #72a4f2 28%, var(--border));
+  background: color-mix(in srgb, var(--surface2) 78%, var(--surface));
+  box-shadow: none;
+}
+
+.sidebar-notice-card[data-accent="kofi"]::before,
+.sidebar-notice-card[data-accent="kofi"]::after,
+.sidebar-notice-card[data-accent="kofi"] .sidebar-notice-dot::after {
+  display: none;
+}
+
+.sidebar-notice-card[data-accent="kofi"]:hover {
+  transform: none;
+  border-color: color-mix(in srgb, #72a4f2 52%, var(--border));
+  box-shadow: 0 2px 10px -4px rgba(0, 0, 0, 0.35);
+}
+
+.sidebar-notice-card[data-accent="kofi"] .sidebar-notice-tag {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.sidebar-notice-card[data-accent="kofi"] .sidebar-notice-dot {
+  box-shadow: none;
+  opacity: 0.85;
+}
+
+.sidebar-notice-card[data-accent="kofi"] .sidebar-notice-badge {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  border-color: color-mix(in srgb, #72a4f2 32%, var(--border));
+  box-shadow: none;
+}
+
+.sidebar-notice-card[data-accent="kofi"]:hover .sidebar-notice-badge {
+  transform: none;
+  box-shadow: none;
+}
+
+.sidebar-notice-card[data-accent="kofi"] .sidebar-notice-lead {
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.sidebar-notice-card[data-accent="kofi"] .sidebar-notice-detail {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.sidebar-notice-card[data-accent="kofi"] .sidebar-notice-footer {
+  margin-top: 7px;
+  padding-top: 7px;
+  border-top-color: var(--border);
+}
+
+[data-theme="light"] .sidebar-notice-card[data-accent="kofi"] {
+  --notice-accent: #2563eb;
+  --notice-accent-deep: #1d4ed8;
+  --notice-pill-text: #1d4ed8;
+  --notice-badge-bg: color-mix(in srgb, #72a4f2 20%, var(--surface2));
+  --notice-badge-fg: #1d4ed8;
+}
+
 .sidebar-notice-card::before {
   content: "";
   position: absolute;

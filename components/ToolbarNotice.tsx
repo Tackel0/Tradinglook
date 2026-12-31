@@ -91,6 +91,38 @@ function NoticeCoffeeIcon() {
   );
 }
 
+function NoticeKofiIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="21"
+      height="21"
+      fill="none"
+      aria-hidden="true"
+      className="sidebar-notice-kofi-svg"
+    >
+      <path
+        d="M4.2 7.2h11.6v6.4a5 5 0 0 1-5 5H9.2a5 5 0 0 1-5-5V7.2Z"
+        fill="currentColor"
+        opacity="0.18"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M15.8 9h1.7a2.4 2.4 0 0 1 0 4.8h-1.7"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+      <path
+        d="M10 15.1s-2.6-1.6-2.6-3.2a1.45 1.45 0 0 1 2.6-.9 1.45 1.45 0 0 1 2.6.9c0 1.6-2.6 3.2-2.6 3.2Z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
+
 const DEFAULT_KOFI_SUPPORT_URL = "https://ko-fi.com/F8P32D63KK";
 const DEFAULT_PAYPAL_SUPPORT_URL = "https://www.paypal.com/ncp/payment/LG9F4X575FJPS";
 
@@ -139,7 +171,12 @@ export function ToolbarNotice({
   const secondaryLabel = notice.secondaryLabel || "PayPal";
 
   if (isBuyMeACoffeeUrl(notice.url)) {
-    const isSupportNotice = notice.icon === "coffee" || notice.accent === "coffee" || Boolean(cleanSecondary);
+    const isSupportNotice =
+      notice.icon === "coffee" ||
+      notice.icon === "kofi" ||
+      notice.accent === "coffee" ||
+      notice.accent === "kofi" ||
+      Boolean(cleanSecondary);
     if (!isSupportNotice) return null;
     primaryUrl = DEFAULT_KOFI_SUPPORT_URL;
     primaryHighlight = "Ko-fi";
@@ -158,16 +195,24 @@ export function ToolbarNotice({
     setVisible(false);
   };
 
-  const hasBadgeIcon = notice.icon === "feather" || notice.icon === "coffee";
+  const primaryIsKofi = isKofiUrl(primaryUrl);
+  const resolvedIcon = primaryIsKofi ? "kofi" : notice.icon;
+  const resolvedAccent = primaryIsKofi ? "kofi" : (notice.accent ?? "emerald");
+  const hasBadgeIcon = resolvedIcon === "feather" || resolvedIcon === "coffee" || resolvedIcon === "kofi";
   const isSponsored = /anzeige|werbung|partner/i.test(notice.tag);
   const linkRel = isSponsored ? "noopener noreferrer sponsored" : "noopener noreferrer";
-  const primaryIsKofi = isKofiUrl(primaryUrl);
 
   const mainContent = (
     <div className={hasBadgeIcon ? "sidebar-notice-main has-icon" : "sidebar-notice-main"}>
       {hasBadgeIcon ? (
         <span className="sidebar-notice-badge" aria-hidden="true">
-          {notice.icon === "coffee" ? <NoticeCoffeeIcon /> : <NoticeFeatherIcon />}
+          {resolvedIcon === "kofi" ? (
+            <NoticeKofiIcon />
+          ) : resolvedIcon === "coffee" ? (
+            <NoticeCoffeeIcon />
+          ) : (
+            <NoticeFeatherIcon />
+          )}
         </span>
       ) : null}
       <div className="sidebar-notice-copy">
@@ -184,7 +229,7 @@ export function ToolbarNotice({
   return (
     <aside
       className="sidebar-notice-card"
-      data-accent={notice.accent ?? "emerald"}
+      data-accent={resolvedAccent}
       aria-label={notice.tag}
     >
       <div className="sidebar-notice-header">

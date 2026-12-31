@@ -34,6 +34,7 @@ export function statusLinePreferences(value?: unknown): Required<StatusLinePrefe
 
 /** Preserve stored input order, including zero/false; renderer style fields are not arguments. */
 export function studyArguments(inputs: Record<string, string | number | boolean>, definitionId?: string): string {
+  if (definitionId === "live-footprint") return `${inputs.volumeMode ?? "Bid × Ask"} · ${inputs.rowSize ? `row ${inputs.rowSize}` : inputs.rowMode === "Manual" ? `${inputs.rowTicks ?? 4}t` : "Auto rows"}`;
   if (definitionId === "footprint" || definitionId === "visible-footprint") return `${inputs.volumeMode ?? "Bid × Ask Profile"} · ${inputs.rowSize ? `row ${inputs.rowSize}` : "Auto rows"}${definitionId === "visible-footprint" ? ` · ${inputs.alignment ?? "Right"}` : ""}`;
   if (definitionId === "tpo-overlay") return `${inputs.sessionPeriod ?? "Day"} · ${inputs.blockMinutes ?? "30"}m · ${inputs.valueAreaPercent ?? 70}%`;
   if (definitionId === "rolling-profile") return `${inputs.bars ?? 100} bars · ${inputs.rows ?? 24} rows · ${inputs.valueAreaPercent ?? 70}%`;

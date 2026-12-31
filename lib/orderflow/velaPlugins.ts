@@ -19,6 +19,7 @@ import { createFootprintMagnifierSurface } from "./footprintMagnifierSurface";
 import { publishFootprintMenuFrame, clearFootprintMenuFrame } from "./footprintMenu";
 import { readVisibleFootprint, paintVisibleFootprint } from "./visibleFootprint";
 import { FOOTPRINT_OVERLAY_IDS, FOOTPRINT_OVERLAY_TITLES, footprintOverlayDescriptor, type FootprintOverlayChannel } from "./footprintOverlay";
+import { LIVE_FOOTPRINT_ID, LIVE_FOOTPRINT_TITLE, liveFootprintDescriptor, type LiveFootprintChannel } from "./liveFootprintIndicator";
 import { createFootprintOverlayCache, paintFootprintOverlay } from "./footprintOverlayRenderer";
 import { createFootprintReveal, footprintBodyModulation, footprintRawSpacing } from "./footprintReveal";
 import { createFootprintGridSource, footprintGridNotice } from "./footprintGrid";
@@ -203,6 +204,124 @@ export function registerOrderflowPlugins() {
         mount(element: HTMLCanvasElement) { canvas = element; layer.mount(element); magnifier.mount(element); }, destroy() { deactivate(); canvas = undefined; magnifier.destroy(); layer.destroy(); } };
     } });
   }
+  registerNativeIndicator(liveFootprintDescriptor(studyTrades, (symbol, receive) => marketService.onTick(tick => {
+    if (tick.symbol === stripVenue(symbol)) { studyTradeSource.observe(tick); receive(tick); }
+  }), archiveOptions, loadPriceGridMetadata));
+  registerRendererLayer({ id: LIVE_FOOTPRINT_ID, placement: "above-data", create: () => {
+    let channel: LiveFootprintChannel | undefined;
+    let canvas: HTMLCanvasElement | undefined;
+    const backfill = createFootprintBackfill(() => { if (canvas) requestCellFrame(canvas); });
+    const ltfBackfill = createFootprintLtfBackfill(() => { if (canvas) requestCellFrame(canvas); });
+    const deactivate = () => {
+      backfill.clear();
+      ltfBackfill.clear();
+      if (channel) {
+        channel.repaint = undefined;
+        clearStudyNotice(channel);
+        channel = undefined;
+      }
+    };
+    const layer = canvasLayer((ctx, args, cell) => {
+      const next = args.data as LiveFootprintChannel | undefined;
+      if (channel !== next) {
+        if (channel) deactivate();
+        channel = next;
+      }
+      if (!channel || !channel.style || args.bars.length === 0) return;
+      channel.repaint = () => invalidateCanvasLayers(cell.id, LIVE_FOOTPRINT_ID);
+      const identity = channel.identity;
+      if (
+        !identity ||
+        identity.symbol !== cell.symbol ||
+        identity.timeframe !== cell.timeframe ||
+        identity.live !== !cell.replay ||
+        identity.revision !== archiveOptions.revision(cell.symbol) ||
+        (cell.replay && identity.through !== (cell.replayThrough ?? null))
+      ) {
+        backfill.clear();
+        ltfBackfill.clear();
+        clearStudyNotice(channel);
+        return;
+      }
+      const state = useChartStore.getState();
+      const style = channel.style;
+      backfill.read(footprintBackfillSymbol(cell), channel.history, args);
+      const ltfEnabled =
+        !cell.replay &&
+        !isTickInterval(cell.timeframe) &&
+        state.feedMode !== "simulation" &&
+        state.dataSources[`${cell.symbol}:${cell.timeframe}`] === "exchange";
+      const ltfData = ltfBackfill.read(cell.symbol, cell.timeframe, ltfEnabled, args);
+      const latestCandle =
+        cell.replay && typeof identity.through === "number"
+          ? [...args.bars].reverse().find((b) => b.time <= identity.through!) ?? args.bars.at(-1)
+          : args.bars.at(-1);
+      if (!latestCandle) return;
+      const vpvrIndicator = state.indicators.find(
+        (ind) => ind.visible && ind.definitionId === "vpvr",
+      );
+      const vpvrWidthPct =
+        vpvrIndicator && typeof vpvrIndicator.inputs.widthPct === "number"
+          ? vpvrIndicator.inputs.widthPct
+          : vpvrIndicator
+            ? 30
+            : 0;
+      const vrFpIndicator = state.indicators.find(
+        (ind) => ind.visible && ind.definitionId === "visible-footprint",
+      );
+      const vrFpWidthPct =
+        vrFpIndicator && typeof vrFpIndicator.inputs.widthPercent === "number"
+          ? vrFpIndicator.inputs.widthPercent
+          : vrFpIndicator
+            ? 30
+            : 0;
+      const rightProfilePct = Math.max(vpvrWidthPct, vrFpWidthPct);
+      const rightProfileWidthPx =
+        rightProfilePct > 0 ? Math.round((args.coords.width * rightProfilePct) / 100) : 0;
+      const geom = pinnedFootprintGeometry(args.bounds, args.coords.width, rightProfileWidthPx);
+      if (!geom) return;
+      const effectiveTick =
+        channel.priceTick ??
+        (latestCandle.close > 0 ? priceStep(latestCandle.close) : undefined);
+      const pinnedStep = pinnedFootprintStep(
+        latestCandle,
+        style,
+        geom.plotHeight,
+        effectiveTick,
+      );
+      const pinnedBar = buildPinnedCurrentBar(
+        latestCandle,
+        pinnedStep,
+        style,
+        cell.timeframe,
+        channel.history,
+        ltfData.bars,
+      );
+      if (pinnedBar) {
+        paintPinnedCurrentFootprint(
+          ctx,
+          args,
+          latestCandle,
+          pinnedBar,
+          pinnedStep,
+          style,
+          cell.timeframe,
+          cell.replay,
+          rightProfileWidthPx,
+        );
+      }
+      routeStudyNotice(channel, cell, LIVE_FOOTPRINT_TITLE, channel.message);
+    }, (args) => {
+      if (args.data) return true;
+      if (channel) deactivate();
+      return false;
+    }, LIVE_FOOTPRINT_ID);
+    return {
+      ...layer,
+      mount(element: HTMLCanvasElement) { canvas = element; layer.mount(element); },
+      destroy() { deactivate(); canvas = undefined; layer.destroy(); },
+    };
+  } });
   registerFixedProfileConstruction();
   registerFixedTails();
   registerAnchoredVwapConstruction();
@@ -647,9 +766,14 @@ export function registerOrderflowPlugins() {
             ...(cell.replay ? { through: cell.replayThrough } : {}) } });
         paintFootprintHover(ctx, args, hoverViews, hover.shift,
           replay ? { timeframe: cell.timeframe, through: replay.through } : undefined, magnifier);
-        const pinnedInstance = inspected.style.pinCurrentCandle
-          ? inspected
-          : instances.find((instance) => instance.style.pinCurrentCandle);
+        const hasStandaloneLiveFootprint = state.indicators.some(
+          (ind) => ind.visible && ind.definitionId === "live-footprint",
+        );
+        const pinnedInstance = !hasStandaloneLiveFootprint
+          ? inspected.style.pinCurrentCandle
+            ? inspected
+            : instances.find((instance) => instance.style.pinCurrentCandle)
+          : undefined;
         if (pinnedInstance && args.bars.length > 0) {
           const latestCandle =
             replay && typeof replay.through === "number"

@@ -73,6 +73,7 @@ describe("ToolbarNotice", () => {
         ...SAMPLE_NOTICE,
         url: "https://buymeacoffee.com/tackel",
         tag: "Support",
+        lead: "Buy me a coffee?",
         accent: "coffee",
         icon: "coffee",
         secondaryUrl: "https://www.paypal.com/ncp/payment/LG9F4X575FJPS",
@@ -85,10 +86,11 @@ describe("ToolbarNotice", () => {
       secondaryUrl: "https://www.paypal.com/ncp/payment/LG9F4X575FJPS",
       secondaryLabel: "PayPal",
       tag: "Support",
+      lead: "Ko-fi?",
       highlight: "Ko-fi",
       title: "Support me on Ko-fi",
-      accent: "coffee",
-      icon: "coffee",
+      accent: "kofi",
+      icon: "kofi",
     });
 
     expect(
@@ -102,7 +104,7 @@ describe("ToolbarNotice", () => {
   });
 
   it("strips legacy buymeacoffee.com links and renders Ko-fi and PayPal support links instead", async () => {
-    render(
+    const { container } = render(
       <ToolbarNotice
         notice={{
           url: "https://buymeacoffee.com/tackel",
@@ -125,6 +127,8 @@ describe("ToolbarNotice", () => {
     expect(links.some((a) => (a.getAttribute("href") ?? "").includes("buymeacoffee.com"))).toBe(false);
     expect(links.some((a) => a.getAttribute("href") === "https://ko-fi.com/F8P32D63KK")).toBe(true);
     expect(links.some((a) => a.getAttribute("href") === "https://www.paypal.com/ncp/payment/LG9F4X575FJPS")).toBe(true);
+    expect(container.querySelector("aside")?.getAttribute("data-accent")).toBe("kofi");
+    expect(container.querySelector(".sidebar-notice-kofi-svg")).not.toBeNull();
   });
 
   it("renders nothing when no notice config is provided", () => {

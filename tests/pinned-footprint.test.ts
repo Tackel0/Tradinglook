@@ -118,4 +118,69 @@ describe("Pinned fixed-size current Footprint candle", () => {
     expect(c.ops.some((op) => op.kind === "fillRect")).toBe(true);
     expect(c.ops.some((op) => op.kind === "strokeRect")).toBe(true);
   });
+
+  it("exposes Live Footprint Candle under Indicators -> Order flow and streams live ticks for any candle chart type", async () => {
+    const { INDICATORS } = await import("@/lib/indicators/catalog");
+    const {
+      LIVE_FOOTPRINT_ID,
+      liveFootprintDescriptor,
+      resolveLiveFootprintStyle,
+    } = await import("@/lib/orderflow/liveFootprintIndicator");
+
+    const catalogEntry = INDICATORS.find((def) => def.id === "live-footprint");
+    expect(catalogEntry).toMatchObject({
+      id: "live-footprint",
+      name: "Live Footprint Candle",
+      category: "Order flow",
+      kind: "orderflow",
+      nativeId: LIVE_FOOTPRINT_ID,
+    });
+
+    const style = resolveLiveFootprintStyle({
+      volumeMode: "Delta",
+      rowMode: "Manual",
+      rowTicks: 4,
+      imbalancePercent: 250,
+    });
+    expect(style.pinCurrentCandle).toBe(true);
+    expect(style.volumeMode).toBe("delta");
+    expect(style.rowMode).toBe("manual");
+    expect(style.imbalanceRatio).toBe(2.5);
+
+    const pushed: unknown[] = [];
+    let listener: ((tick: { id: string; symbol: string; price: number; quantity: number; side: "buy" | "sell"; time: number; simulated: boolean }) => void) | undefined;
+    const descriptor = liveFootprintDescriptor(
+      () => [
+        { id: "t1", symbol: "BTCUSDT", price: 100, quantity: 5, side: "buy", time: 61_000, simulated: false },
+      ],
+      (_symbol, receive) => {
+        listener = receive;
+        return () => { listener = undefined; };
+      },
+    );
+    const instance = descriptor.create();
+    instance.start(
+      {
+        id: "live-fp-1",
+        symbol: "BTCUSDT",
+        timeframe: "15m",
+        live: true,
+        bars: () => [{ time: 60_000, open: 100, high: 105, low: 99, close: 104, volume: 10 }],
+        emit: () => {},
+        pushData: (data: unknown) => { pushed.push(data); },
+        setStatus: () => {},
+      } as never,
+      descriptor.defaultInputs(),
+    );
+
+    const channel = pushed.at(-1) as { history?: FootprintHistory; style?: { pinCurrentCandle: boolean } } | undefined;
+    expect(channel?.style?.pinCurrentCandle).toBe(true);
+    expect(channel?.history?.coverage.trades).toBe(1);
+
+    listener?.({ id: "t2", symbol: "BTCUSDT", price: 104, quantity: 8, side: "sell", time: 62_000, simulated: false });
+    expect(channel?.history?.coverage.trades).toBe(2);
+
+    instance.stop();
+    expect(pushed.at(-1)).toBeNull();
+  });
 });

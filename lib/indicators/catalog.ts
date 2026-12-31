@@ -165,6 +165,17 @@ export const INDICATORS: IndicatorDefinition[] = [
       "Click two candles to define a fixed range profile; selectable OHLCV estimate or observed classified executions",
   },
   {
+    id: "live-footprint",
+    name: "Live Footprint Candle",
+    shortName: "Live FP",
+    category: "Order flow",
+    kind: "orderflow",
+    nativeId: "af-live-footprint",
+    defaults: {},
+    description:
+      "Pinned fixed-size live Footprint candle at the right edge — stays visible continuously with Candles, Heikin Ashi, Hollow Candles, Bars or any chart type",
+  },
+  {
     id: "footprint",
     name: "Footprint",
     shortName: "Footprint",
