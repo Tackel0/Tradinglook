@@ -35,6 +35,10 @@ const replacements = [
   shutdown(error, notifySessions = true) {`,
   ],
   [
+    `    for (const pending of this.prepares.values()) pending.reject(error);`,
+    `    if (notifySessions) for (const pending of this.prepares.values()) pending.reject(error);`,
+  ],
+  [
     `      duringShutdown(() => session.handlers.onError?.(error));`,
     `      if (notifySessions) duringShutdown(() => session.handlers.onError?.(error));`,
   ],

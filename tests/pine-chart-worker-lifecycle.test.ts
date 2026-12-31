@@ -27,3 +27,34 @@ it("drops library replies that arrive after the chart's Pine worker has closed",
   expect(createWorker).toHaveBeenCalledOnce();
   expect(worker.postMessage).toHaveBeenCalledTimes(1);
 });
+
+it("does not emit spurious indicator failures during deliberate terminate()", async () => {
+  const worker = {
+    postMessage: vi.fn<(message: unknown) => void>(),
+    addEventListener: vi.fn(),
+    terminate: vi.fn(),
+  };
+  const engine = new PineWorkerEngine({ createWorker: () => worker as never });
+  const prepareRejected = vi.fn();
+  void engine.prepare('indicator("Pending")', "pending").catch(prepareRejected);
+  const onError = vi.fn();
+  engine.execute(
+    {
+      source: 'indicator("Live")',
+      instanceId: "live",
+      bars: [],
+      symbol: "BTCUSDT",
+      timeframe: "1m",
+      mode: "live",
+    } as never,
+    { onModel: vi.fn(), onError } as never,
+  );
+
+  engine.terminate();
+  await Promise.resolve();
+  await Promise.resolve();
+
+  expect(worker.terminate).toHaveBeenCalledOnce();
+  expect(prepareRejected).not.toHaveBeenCalled();
+  expect(onError).not.toHaveBeenCalled();
+});
