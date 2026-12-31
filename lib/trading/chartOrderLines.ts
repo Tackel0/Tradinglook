@@ -99,6 +99,22 @@ export function registerChartOrderLines(){
         root=document.createElement("div");root.className="chart-order-lines";root.hidden=true;(host.parentElement??host).append(root);
         off=usePaperStore.subscribe((state,previous)=>{if(state.live===previous.live&&state.replay===previous.replay&&state.mode===previous.mode&&state.contextEpoch===previous.contextEpoch)return;if(!frame)frame=requestAnimationFrame(()=>{frame=0;if(last)render(last);});});
       },
+      hasContent:(args:RendererLayerArgs)=>{
+        last=args;
+        if(!canvas||!root)return false;
+        const context=contextForCanvas(canvas),state=usePaperStore.getState();
+        if(!context||(state.mode==="replay")!==context.replay){hide(canvas,root);return false;}
+        const orders=activeAccount(state).orders;
+        if(cachedOrders!==orders||cachedSymbol!==context.symbol){
+          cachedOrders=orders;
+          cachedSymbol=context.symbol;
+          levels=orderLineLevels(orders,context.symbol);
+        }
+        if(!levels.length){hide(canvas,root);return false;}
+        const lines=placeOrderLines(levels,price=>args.coords.priceToY(price,args.scale,args.bounds),args.bounds.top,args.bounds.height);
+        if(!lines.length){hide(canvas,root);return false;}
+        return true;
+      },
       resizeBacking:(width:number,height:number)=>{
         if(parkedSize)parkedSize={width,height};
         else if(canvas)setBackingSize(canvas,width,height);

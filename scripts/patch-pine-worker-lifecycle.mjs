@@ -6,13 +6,11 @@ const directory = path.dirname(createRequire(import.meta.url).resolve("@luxalgo/
 const { version } = JSON.parse(await fs.readFile(path.join(directory, "../package.json"), "utf8"));
 if (version !== "0.3.10") throw new Error(`Review chart worker cleanup before using Vela-PineTS ${version}.`);
 
-// Vela-PineTS 0.3.10 adopted safe worker teardown upstream: terminate() calls
-// shutdown(), post() uses optional chaining (`this.worker?.postMessage(msg)`),
-// and replyToWorker() checks `worker === this.worker` before posting back.
+// Vela-PineTS 0.3.10 routes deliberate terminate() through shutdown(error),
+// which invokes session.handlers.onError and logs "[vela] indicator ... failed:
+// Pine worker terminated." during normal feed switches or chart teardown.
+// Keep genuine crash reporting intact while silencing onError on intentional terminate().
 const requiredGuards = [
-  `  terminate() {
-    this.shutdown(new Error("Pine worker terminated."));
-  }`,
   `  post(msg) {
     this.worker?.postMessage(msg);
   }`,
@@ -24,12 +22,47 @@ const requiredGuards = [
   }`,
 ];
 
+const replacements = [
+  [
+    `  terminate() {
+    this.shutdown(new Error("Pine worker terminated."));
+  }
+  shutdown(error) {`,
+    `  terminate() {
+    /* Affentrader: deliberate chart/feed teardown must not report indicator failures. */
+    this.shutdown(new Error("Pine worker terminated."), false);
+  }
+  shutdown(error, notifySessions = true) {`,
+  ],
+  [
+    `      duringShutdown(() => session.handlers.onError?.(error));`,
+    `      if (notifySessions) duringShutdown(() => session.handlers.onError?.(error));`,
+  ],
+];
+
+const changes = [];
 for (const name of ["index.js", "index.cjs"]) {
   const file = path.join(directory, name);
-  const source = await fs.readFile(file, "utf8");
+  const original = await fs.readFile(file, "utf8");
   for (const guard of requiredGuards) {
-    if (!source.includes(guard)) {
+    if (!original.includes(guard)) {
       throw new Error(`Expected upstream Pine worker lifecycle guard in ${name}.`);
     }
   }
+  let source = original;
+  for (const [before, after] of replacements) {
+    const originalCount = source.split(before).length - 1;
+    const patchedCount = source.split(after).length - 1;
+    if (originalCount + patchedCount !== 1) {
+      throw new Error(`Unexpected Pine worker lifecycle anchor in ${name}.`);
+    }
+    if (originalCount) source = source.replace(before, after);
+  }
+  if (original !== source) changes.push({ file, source });
 }
+for (const { file, source } of changes) {
+  const temporary = `${file}.affentrader-lifecycle-tmp`;
+  await fs.writeFile(temporary, source);
+  await fs.rename(temporary, file);
+}
+if (changes.length) process.stdout.write(`Vela-PineTS: silenced deliberate terminate errors in ${changes.length} pinned bundles.\n`);

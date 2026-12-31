@@ -87,6 +87,17 @@ export function canvasLayer(
       }
       liveLayers.add(entry);
     },
+    hasContent: hasContent ? (args: RendererLayerArgs) => {
+      lastArgs = args;
+      if (!canvas) return false;
+      const cell = contextForCanvas(canvas);
+      const active = Boolean(cell && hasContent(args, cell));
+      if (!active && canvas.width > 0 && canvas.height > 0) {
+        parkedSize = { width: canvas.width, height: canvas.height };
+        setBackingSize(0, 0);
+      }
+      return active;
+    } : undefined,
     resizeBacking: hasContent ? (width: number, height: number) => {
       if (parkedSize) parkedSize = { width, height };
       else setBackingSize(width, height);

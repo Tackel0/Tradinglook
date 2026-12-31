@@ -134,25 +134,44 @@ function verifyStudyNoticeCanvases() {
     } finally { Object.defineProperty(HTMLCanvasElement.prototype, "width", property); }
     if (allocations) throw new Error(`Resize restored ${allocations} inactive chart canvas buffers`);
     const initial = new Set(sizedCanvases());
+    const multiInstanceNoticeIds = new Set<string>(Object.values(countIds));
     for (const id of [...Object.values(countIds), "af-cvd", "af-volume-delta"]) {
       const message = `Source coverage for ${id}`;
-      renderer.setNativeData(id, { message });
-      renderer.resize();
-      const added = sizedCanvases().filter(canvas => !initial.has(canvas));
-      if (added.length !== 1) throw new Error(`${id} should allocate one canvas for an embedded notice`);
-
-      const detach = attachStudyNoticeHost(cell.id);
+      const handle = multiInstanceNoticeIds.has(id)
+        ? renderer.mountIndicator({
+          id: `notice-${id}`,
+          title: id,
+          paneId: "price",
+          overlay: true,
+          series: [],
+          inputs: [],
+          inputValues: {},
+          legend: false,
+          native: { type: id, channel: id },
+        } as never)
+        : null;
       try {
+        renderer.setNativeData(id, { message });
         renderer.resize();
-        if (added[0].width !== 0 || currentStudyNotices(cell)[0]?.message !== message) {
-          throw new Error(`${id} should route to the accessible notice host and release its canvas`);
-        }
+        const added = sizedCanvases().filter(canvas => !initial.has(canvas));
+        if (added.length !== 1) throw new Error(`${id} should allocate one canvas for an embedded notice`);
+
+        const detach = attachStudyNoticeHost(cell.id);
+        try {
+          renderer.resize();
+          if (added[0].width !== 0 || currentStudyNotices(cell)[0]?.message !== message) {
+            throw new Error(`${id} should route to the accessible notice host and release its canvas`);
+          }
+          renderer.setNativeData(id, null);
+          renderer.resize();
+          if (currentStudyNotices(cell).length) throw new Error(`${id} left a stale notice`);
+        } finally { detach(); }
+        renderer.resize();
+        if (sizedCanvases().length !== initial.size) throw new Error(`${id} left an unused notice canvas`);
+      } finally {
         renderer.setNativeData(id, null);
-        renderer.resize();
-        if (currentStudyNotices(cell).length) throw new Error(`${id} left a stale notice`);
-      } finally { detach(); }
-      renderer.resize();
-      if (sizedCanvases().length !== initial.size) throw new Error(`${id} left an unused notice canvas`);
+        if (handle) renderer.removeIndicator(handle);
+      }
     }
   } finally { renderer.destroy(); unbind(); host.remove(); }
 }

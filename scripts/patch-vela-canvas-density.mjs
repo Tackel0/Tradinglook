@@ -55,6 +55,42 @@ const canvasPatches = [
     this.plot.insertBefore(canvas, this.chromeCanvas);
     entry.instance.mount(canvas);
     entry.instance.resizeBacking?.(this.dataCanvas.width, this.dataCanvas.height);`],
+  [`const gate = this.layerGateActive(l);
+        if (gate === false) {
+          if (l.wasActive) {
+            l.instance.render(this.extLayerArgs(l, lp.scale, lp.bounds, nowMs));
+            l.wasActive = false;
+          }
+          this.releaseCanvas(l.canvas);
+          continue;
+        }
+        const args = this.extLayerArgs(l, lp.scale, lp.bounds, nowMs);
+        if (l.instance.hasContent && !l.instance.hasContent(args)) {
+          l.wasActive = false;
+          this.releaseCanvas(l.canvas);
+          continue;
+        }`, `const gate = this.layerGateActive(l);
+        if (gate === false) {
+          if (l.wasActive) {
+            l.instance.render(this.extLayerArgs(l, lp.scale, lp.bounds, nowMs));
+            l.wasActive = false;
+            l.hadContentCheck = false;
+          } else if (l.hadContentCheck) {
+            l.instance.hasContent?.(this.extLayerArgs(l, lp.scale, lp.bounds, nowMs));
+            l.hadContentCheck = false;
+          }
+          this.releaseCanvas(l.canvas);
+          continue;
+        }
+        const args = this.extLayerArgs(l, lp.scale, lp.bounds, nowMs);
+        if (l.instance.hasContent) {
+          l.hadContentCheck = true;
+          if (!l.instance.hasContent(args)) {
+            l.wasActive = false;
+            this.releaseCanvas(l.canvas);
+            continue;
+          }
+        }`],
   // Release the drawing buffers promptly when changing charts or layouts.
   ["this.wrapper?.remove();\n  }\n  // ── price data", `/* Affentrader: free detached plot backing buffers before garbage collection. */
     for (const canvas of this.plot?.querySelectorAll("canvas") ?? []) {
