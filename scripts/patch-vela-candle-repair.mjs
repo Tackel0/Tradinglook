@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 
 const dist = path.dirname(createRequire(import.meta.url).resolve("@luxalgo/vela"));
 const pkg = JSON.parse(await fs.readFile(path.join(dist, "../package.json"), "utf8"));
-if (pkg.version !== "0.11.2") throw new Error("Review Vela candle repair before upgrading.");
+if (pkg.version !== "0.11.12") throw new Error("Review Vela candle repair before upgrading.");
 
 const seams = [
   ["onBar(bar) {\n    if (this.refilling) this.refillBuffer.push(bar);", `onBar(bar) {

@@ -81,10 +81,12 @@ describe("ToolbarNotice", () => {
     });
     expect(coffee).toEqual({
       ...SAMPLE_NOTICE,
-      url: "https://www.paypal.com/ncp/payment/LG9F4X575FJPS",
+      url: "https://ko-fi.com/F8P32D63KK",
+      secondaryUrl: "https://www.paypal.com/ncp/payment/LG9F4X575FJPS",
+      secondaryLabel: "PayPal",
       tag: "Support",
-      highlight: "PayPal",
-      title: "Über PayPal unterstützen",
+      highlight: "Ko-fi",
+      title: "Support me on Ko-fi",
       accent: "coffee",
       icon: "coffee",
     });
@@ -99,7 +101,7 @@ describe("ToolbarNotice", () => {
     ).toBeNull();
   });
 
-  it("strips legacy buymeacoffee.com links and renders only the PayPal support link", async () => {
+  it("strips legacy buymeacoffee.com links and renders Ko-fi and PayPal support links instead", async () => {
     render(
       <ToolbarNotice
         notice={{
@@ -120,9 +122,9 @@ describe("ToolbarNotice", () => {
     );
 
     const links = await screen.findAllByRole("link");
-    expect(links).toHaveLength(1);
     expect(links.some((a) => (a.getAttribute("href") ?? "").includes("buymeacoffee.com"))).toBe(false);
-    expect(links[0]?.getAttribute("href")).toBe("https://www.paypal.com/ncp/payment/LG9F4X575FJPS");
+    expect(links.some((a) => a.getAttribute("href") === "https://ko-fi.com/F8P32D63KK")).toBe(true);
+    expect(links.some((a) => a.getAttribute("href") === "https://www.paypal.com/ncp/payment/LG9F4X575FJPS")).toBe(true);
   });
 
   it("renders nothing when no notice config is provided", () => {

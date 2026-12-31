@@ -2,7 +2,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 const dist = path.dirname(createRequire(import.meta.url).resolve("@luxalgo/vela"));
-if (JSON.parse(await fs.readFile(path.join(dist, "../package.json"), "utf8")).version !== "0.11.2") throw new Error("Review the selected-bar timestamp adapter before upgrading Vela.");
+if (JSON.parse(await fs.readFile(path.join(dist, "../package.json"), "utf8")).version !== "0.11.12") throw new Error("Review the selected-bar timestamp adapter before upgrading Vela.");
 const anchor = "return { date: parts.date, time: parts.time, ohlc: this.dataWindowOHLC(bar, pricePane), groups };";
 const variants = [anchor, anchor.replaceAll("parts.", "parts8.")].map(original => ({
   original,

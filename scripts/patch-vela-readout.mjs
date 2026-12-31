@@ -3,7 +3,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url), dist = path.dirname(require.resolve("@luxalgo/vela"));
 const info = JSON.parse(await fs.readFile(path.join(dist, "../package.json"), "utf8"));
-if (info.version !== "0.11.2") throw new Error(`Review the native readout adapter before using Vela ${info.version}.`);
+if (info.version !== "0.11.12") throw new Error(`Review the native readout adapter before using Vela ${info.version}.`);
 const bounded = "Number.isInteger(this.hoverLogical) && this.hoverLogical >= 0 && this.hoverLogical < n";
 const targets = [
   {
@@ -71,7 +71,7 @@ for (const name of await fs.readdir(dist)) {
   }
   if (source !== initial) changes.push({ file, source });
 }
-for (const target of targets) if (target.found !== 5) throw new Error(`Expected five Vela 0.11.2 ${target.name} bundles; found ${target.found}.`);
+for (const target of targets) if (target.found !== 5) throw new Error(`Expected five Vela 0.11.12 ${target.name} bundles; found ${target.found}.`);
 for (const { file, source } of changes) {
   const temporary = `${file}.affentrader-readout-tmp`;
   await fs.writeFile(temporary, source, "utf8"); await fs.rename(temporary, file);

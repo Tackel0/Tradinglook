@@ -52,13 +52,13 @@
   - **In-App-Feedback-Dialog** (`/api/feedback`) mit E-Mail-Zustellung über Azure Communication Services (`89db372`).
 
 - **Support-Banner & Minimal-Impressum (`a70661e`, `cb2f6c3`, `5a0aec6`, `f107250`, `7fe3b4f`, `325950d`, `51542c5`, `eab6858`):**
-  - Kompakter Support-Eintrag ausschließlich für **PayPal Business** (`https://www.paypal.com/ncp/payment/LG9F4X575FJPS`) in Sidebar-Banner (`components/ToolbarNotice.tsx`), Mobile-Menü (`components/ChartToolbarOverflow.tsx`), Desktop-Footer (`components/TradingWorkspace.tsx`) und [README.md](README.md) (ehemalige externe Support-URLs auf `buymeacoffee.com` werden server- und clientseitig automatisch herausgefiltert und auf PayPal umgeleitet).
+  - Kompakter, kombinierter Support-Eintrag für **Ko-fi** (`https://ko-fi.com/F8P32D63KK`, Akzent `#72a4f2`) und **PayPal Business** (`https://www.paypal.com/ncp/payment/LG9F4X575FJPS`) in Sidebar-Banner (`components/ToolbarNotice.tsx`), Mobile-Menü (`components/ChartToolbarOverflow.tsx`), Desktop-Footer (`components/TradingWorkspace.tsx`) und [README.md](README.md) (ehemalige externe Support-URLs auf `buymeacoffee.com` werden server- und clientseitig automatisch herausgefiltert und auf Ko-fi + PayPal umgeleitet).
   - `/impressum` & `/datenschutz` (`lib/server/legal.ts`) auf das gesetzliche §-5-DDG-Minimum gekürzt: keine Telefonnummer, Anschrift (`<address>`) unter `<details class="addr">` („Anschrift anzeigen“) eingeklappt, optionale Hinweise (§ 18 Abs. 2 MStV, Keine Anlageberatung, § 36 VSBG) unter `<details class="more">` gefaltet.
 
 ### Wichtige Leitplanken & CI-Fallstricke für den übernehmenden Agenten
 - **Viewport-Audit-Strings nicht brechen:**
   - `scripts/verify-mobile-viewports.mjs` sucht im Hauptmenü gezielt nach `"Sync across devices"` → Label `"Sync across devices · Aktiv"` in `components/WorkspaceMenus.tsx` beibehalten.
-  - `tests/mobile-pwa-ui.test.tsx` prüft `getByRole("link", { name: /PayPal/i })` → `aria-label="Über PayPal unterstützen"` auf `.phone-hub-paypal-cta` in `components/ChartToolbarOverflow.tsx` erhalten.
+  - `tests/mobile-pwa-ui.test.tsx` prüft `getByRole("link", { name: /Ko-fi/i })` und `getByRole("link", { name: /PayPal/i })` in `components/ChartToolbarOverflow.tsx`.
   - `.github/workflows/deploy-azure.yml` prüft beim Live-Smoke-Test `HTTP 200` und `grep -Fq '<address>'` auf `/impressum` → `<address>`-Tag im HTML von `renderImpressumPage` unbedingt erhalten.
 - **Datenverzeichnis & Test-Isolation:** `lib/server/storage.ts` liest `AFFENTRADER_DATA` (nicht `AFFENTRADER_DATA_DIR`). Neue Server-Tests unbedingt mit `vi.stubEnv("AFFENTRADER_DATA", tempDir)` isolieren, damit keine lokalen `.data/`-Dateien im Repo liegen bleiben.
 - **Vela-Patches:** `scripts/patch-vela-viewport.mjs` (inkl. `patch-vela-drawing-clone.mjs`) patcht die Vela-Bundles idempotent; bei Vela-Updates prüfen.

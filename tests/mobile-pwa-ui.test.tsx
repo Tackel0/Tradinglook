@@ -579,7 +579,7 @@ describe("Mobile PWA & Touch UI regressions", () => {
     expect(within(tabletOverflow.container).queryByRole("button", { name: "Indicator templates" })).toBeNull();
     expect(within(tabletOverflow.container).getByRole("button", { name: "Take a snapshot" })).toBeTruthy();
 
-    // Phone overflow still exposes Compare symbol, Bar Replay, and PayPal support (without Buy me a coffee)
+    // Phone overflow still exposes Compare symbol, Bar Replay, Ko-fi and PayPal support (without Buy me a coffee)
     const phoneOverflow = render(
       <ChartToolbarOverflow
         toggleSidebar={vi.fn()}
@@ -598,6 +598,8 @@ describe("Mobile PWA & Touch UI regressions", () => {
     fireEvent.click(within(phoneOverflow.container).getByRole("button", { name: "More chart controls" }));
     expect(within(phoneOverflow.container).getByRole("button", { name: "Compare symbol" })).toBeTruthy();
     expect(within(phoneOverflow.container).getByRole("button", { name: /Bar Replay|Stop replay/i })).toBeTruthy();
+    const kofiLink = within(phoneOverflow.container).getByRole("link", { name: /Ko-fi/i });
+    expect(kofiLink.getAttribute("href")).toBe("https://ko-fi.com/F8P32D63KK");
     const paypalLink = within(phoneOverflow.container).getByRole("link", { name: /PayPal/i });
     expect(paypalLink.getAttribute("href")).toBe("https://www.paypal.com/ncp/payment/LG9F4X575FJPS");
     expect(within(phoneOverflow.container).queryByRole("link", { name: /Buy me a coffee|Coffee/i })).toBeNull();

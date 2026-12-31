@@ -91,6 +91,7 @@ function NoticeCoffeeIcon() {
   );
 }
 
+const DEFAULT_KOFI_SUPPORT_URL = "https://ko-fi.com/F8P32D63KK";
 const DEFAULT_PAYPAL_SUPPORT_URL = "https://www.paypal.com/ncp/payment/LG9F4X575FJPS";
 
 function isBuyMeACoffeeUrl(url: string | undefined): boolean {
@@ -98,6 +99,16 @@ function isBuyMeACoffeeUrl(url: string | undefined): boolean {
   try {
     const host = new URL(url).hostname.toLowerCase();
     return host === "buymeacoffee.com" || host.endsWith(".buymeacoffee.com");
+  } catch {
+    return false;
+  }
+}
+
+function isKofiUrl(url: string | undefined): boolean {
+  if (!url) return false;
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return host === "ko-fi.com" || host.endsWith(".ko-fi.com");
   } catch {
     return false;
   }
@@ -130,10 +141,10 @@ export function ToolbarNotice({
   if (isBuyMeACoffeeUrl(notice.url)) {
     const isSupportNotice = notice.icon === "coffee" || notice.accent === "coffee" || Boolean(cleanSecondary);
     if (!isSupportNotice) return null;
-    primaryUrl = cleanSecondary || DEFAULT_PAYPAL_SUPPORT_URL;
-    primaryHighlight = secondaryLabel;
-    primaryTitle = "Über PayPal unterstützen";
-    secondaryUrl = "";
+    primaryUrl = DEFAULT_KOFI_SUPPORT_URL;
+    primaryHighlight = "Ko-fi";
+    primaryTitle = "Support me on Ko-fi";
+    secondaryUrl = cleanSecondary || DEFAULT_PAYPAL_SUPPORT_URL;
   } else if (secondaryUrl === primaryUrl) {
     secondaryUrl = "";
   }
@@ -150,6 +161,7 @@ export function ToolbarNotice({
   const hasBadgeIcon = notice.icon === "feather" || notice.icon === "coffee";
   const isSponsored = /anzeige|werbung|partner/i.test(notice.tag);
   const linkRel = isSponsored ? "noopener noreferrer sponsored" : "noopener noreferrer";
+  const primaryIsKofi = isKofiUrl(primaryUrl);
 
   const mainContent = (
     <div className={hasBadgeIcon ? "sidebar-notice-main has-icon" : "sidebar-notice-main"}>
@@ -206,10 +218,15 @@ export function ToolbarNotice({
               href={primaryUrl}
               target="_blank"
               rel={linkRel}
-              className="sidebar-notice-highlight sidebar-notice-action-pill"
+              className={
+                primaryIsKofi
+                  ? "sidebar-notice-kofi-pill sidebar-notice-action-pill"
+                  : "sidebar-notice-highlight sidebar-notice-action-pill"
+              }
               title={primaryTitle}
             >
               {primaryHighlight}
+              {primaryIsKofi ? <span className="sidebar-notice-arrow" aria-hidden="true">↗</span> : null}
             </a>
             <a
               href={secondaryUrl}
@@ -232,7 +249,7 @@ export function ToolbarNotice({
         >
           {mainContent}
           <div className="sidebar-notice-footer">
-            <strong className="sidebar-notice-highlight">{primaryHighlight}</strong>
+            <strong className={primaryIsKofi ? "sidebar-notice-kofi-pill" : "sidebar-notice-highlight"}>{primaryHighlight}</strong>
             <span className="sidebar-notice-cta">
               {notice.suffix || "Ansehen"} <span className="sidebar-notice-arrow" aria-hidden="true">→</span>
             </span>

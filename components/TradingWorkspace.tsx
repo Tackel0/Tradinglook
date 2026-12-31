@@ -488,7 +488,8 @@ function Workspace({ deployment, initialSidebar, toolbarNotice }: WorkspaceProps
               onImport={() => workspaceFile.current?.click()}
               deployment={deployment}
               phoneStatus={feedBadge}
-              paypalUrl={toolbarNotice?.icon === "coffee" ? (toolbarNotice.secondaryUrl || toolbarNotice.url || "https://www.paypal.com/ncp/payment/LG9F4X575FJPS") : undefined}
+              kofiUrl={toolbarNotice?.icon === "coffee" && toolbarNotice.url.includes("ko-fi.com") ? toolbarNotice.url : "https://ko-fi.com/F8P32D63KK"}
+              paypalUrl={toolbarNotice?.icon === "coffee" ? (toolbarNotice.secondaryUrl || "https://www.paypal.com/ncp/payment/LG9F4X575FJPS") : undefined}
             />
           ) : !focusMode ? <RangeToolbar /> : null}
           {!focusMode ? (
@@ -635,17 +636,24 @@ function Workspace({ deployment, initialSidebar, toolbarNotice }: WorkspaceProps
           >
             Feedback
           </button>
-          {toolbarNotice?.icon === "coffee" ? (
-            <a
-              href={toolbarNotice.secondaryUrl || toolbarNotice.url || "https://www.paypal.com/ncp/payment/LG9F4X575FJPS"}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="footer-support-link"
-              title="Über PayPal unterstützen"
-            >
-              PayPal
-            </a>
-          ) : null}
+          <a
+            href={toolbarNotice?.icon === "coffee" && toolbarNotice.url.includes("ko-fi.com") ? toolbarNotice.url : "https://ko-fi.com/F8P32D63KK"}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="footer-kofi-link"
+            title="Support me on Ko-fi"
+          >
+            Ko-fi
+          </a>
+          <a
+            href={toolbarNotice?.icon === "coffee" && toolbarNotice.secondaryUrl ? toolbarNotice.secondaryUrl : "https://www.paypal.com/ncp/payment/LG9F4X575FJPS"}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="footer-support-link"
+            title="Über PayPal unterstützen"
+          >
+            PayPal
+          </a>
         </nav>
         <span className="status-divider">·</span>
         <button

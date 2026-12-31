@@ -23,6 +23,7 @@ export function ChartToolbarOverflow({toggleSidebar, phone, tablet = false}:{
     openTerminal: () => void;
     openMainMenu: () => void;
     alertCount: number;
+    kofiUrl?: string;
     paypalUrl?: string;
   };
 }){
@@ -65,6 +66,23 @@ export function ChartToolbarOverflow({toggleSidebar, phone, tablet = false}:{
         </div>
         <div className="phone-hub-coffee" role="group" aria-label="Projekt unterstützen">
           <a
+            className="phone-hub-kofi-cta"
+            aria-label="Support me on Ko-fi"
+            href={phone.kofiUrl || "https://ko-fi.com/F8P32D63KK"}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={()=>setOpen(false)}
+          >
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" aria-hidden="true">
+              <path d="M4.5 7.5h11.2v6.1a4.9 4.9 0 0 1-4.9 4.9H9.4a4.9 4.9 0 0 1-4.9-4.9V7.5Z" fill="currentColor" opacity="0.22" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"/>
+              <path d="M15.7 9.1h1.6a2.3 2.3 0 0 1 0 4.6h-1.6" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/>
+              <path d="M10.1 14.6s-2.4-1.5-2.4-3a1.35 1.35 0 0 1 2.4-.85 1.35 1.35 0 0 1 2.4.85c0 1.5-2.4 3-2.4 3Z" fill="currentColor"/>
+            </svg>
+            <span>Ko-fi</span>
+            <ArrowUpRight size={12} aria-hidden="true" />
+          </a>
+          <span className="phone-hub-coffee-divider" aria-hidden="true" />
+          <a
             className="phone-hub-paypal-cta"
             aria-label="Über PayPal unterstützen"
             href={phone.paypalUrl || "https://www.paypal.com/ncp/payment/LG9F4X575FJPS"}
@@ -72,8 +90,8 @@ export function ChartToolbarOverflow({toggleSidebar, phone, tablet = false}:{
             rel="noopener noreferrer"
             onClick={()=>setOpen(false)}
           >
-            <span>Über PayPal unterstützen</span>
-            <ArrowUpRight size={13} aria-hidden="true" />
+            <span>PayPal</span>
+            <ArrowUpRight size={12} aria-hidden="true" />
           </a>
         </div>
         <div className="phone-hub-sep" />

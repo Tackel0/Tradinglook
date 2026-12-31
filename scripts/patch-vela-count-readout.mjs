@@ -2,7 +2,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 const dist = path.dirname(createRequire(import.meta.url).resolve("@luxalgo/vela"));
-if (JSON.parse(await fs.readFile(path.join(dist, "../package.json"), "utf8")).version !== "0.11.2") throw new Error("Review native count readout formatting before upgrading Vela.");
+if (JSON.parse(await fs.readFile(path.join(dist, "../package.json"), "utf8")).version !== "0.11.12") throw new Error("Review native count readout formatting before upgrading Vela.");
 const original = 'if (pane && model.percentBaseline === "own") {';
 const patched = `if (Number.isSafeInteger(value) && afCountModel(model)) { /* Affentrader: keep counts independent of the price scale. */
         formatted = (this.scene.format ?? ENGLISH_FORMAT).price(value, { decimals: 0, mode: "price", surface: fmtSurface });

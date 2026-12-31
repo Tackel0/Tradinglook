@@ -2,7 +2,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 const dist = path.dirname(createRequire(import.meta.url).resolve("@luxalgo/vela"));
-if (JSON.parse(await fs.readFile(path.join(dist, "../package.json"), "utf8")).version !== "0.11.2") throw new Error("Review the study-axis-label adapter before upgrading Vela.");
+if (JSON.parse(await fs.readFile(path.join(dist, "../package.json"), "utf8")).version !== "0.11.12") throw new Error("Review the study-axis-label adapter before upgrading Vela.");
 const targets = [
   { original: "dataWindowReadout() {", marker: "/* Affentrader study axis labels v1: facade */", patched: `setStudyAxisLabelPainter(painter) { /* Affentrader study axis labels v1: facade */
     this.renderer.setStudyAxisLabelPainter(painter);

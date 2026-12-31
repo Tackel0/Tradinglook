@@ -33,7 +33,8 @@ function sanitizeHttpsUrl(value: unknown): string {
   }
 }
 
-const DEFAULT_PAYPAL_SUPPORT_URL = "https://www.paypal.com/ncp/payment/LG9F4X575FJPS";
+export const DEFAULT_KOFI_SUPPORT_URL = "https://ko-fi.com/F8P32D63KK";
+export const DEFAULT_PAYPAL_SUPPORT_URL = "https://www.paypal.com/ncp/payment/LG9F4X575FJPS";
 
 function isBuyMeACoffeeUrl(url: string): boolean {
   if (!url) return false;
@@ -100,12 +101,18 @@ export function readToolbarNotice(
   if (isBuyMeACoffeeUrl(rawUrl)) {
     const isSupportNotice = icon === "coffee" || accent === "coffee" || Boolean(secondaryUrl);
     if (!isSupportNotice) return null;
-    url = secondaryUrl || DEFAULT_PAYPAL_SUPPORT_URL;
-    highlight = secondaryLabel || "PayPal";
-    title = "Über PayPal unterstützen";
-    secondaryUrl = "";
-    secondaryLabel = "";
-  } else if (secondaryUrl === url) {
+    url = DEFAULT_KOFI_SUPPORT_URL;
+    highlight = "Ko-fi";
+    title = "Support me on Ko-fi";
+    if (!secondaryUrl && (icon === "coffee" || accent === "coffee")) {
+      secondaryUrl = DEFAULT_PAYPAL_SUPPORT_URL;
+      secondaryLabel = "PayPal";
+    } else if (secondaryUrl && !secondaryLabel) {
+      secondaryLabel = "PayPal";
+    }
+  }
+
+  if (secondaryUrl === url) {
     secondaryUrl = "";
     secondaryLabel = "";
   }

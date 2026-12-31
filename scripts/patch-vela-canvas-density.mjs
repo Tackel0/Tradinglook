@@ -3,39 +3,54 @@ import path from "node:path";
 import { createRequire } from "node:module";
 
 const dist = path.dirname(createRequire(import.meta.url).resolve("@luxalgo/vela"));
+const { version } = JSON.parse(await fs.readFile(path.join(dist, "../package.json"), "utf8"));
+if (version !== "0.11.12") throw new Error(`Review chart canvas density before using Vela ${version}.`);
 // Backing resolution and input geometry use the same effective pixel ratio.
-const originalDpr = "const dpr = window.devicePixelRatio || 1;";
-const adaptedDpr = `const canvasDensity = Number.parseFloat(getComputedStyle(this.wrapper).getPropertyValue("--chart-canvas-max-dpr"));
-    const dpr = Math.min(window.devicePixelRatio || 1, canvasDensity > 0 ? canvasDensity : Infinity);`;
+const originalDpr = `effectiveDpr() {
+    const raw = (typeof window !== "undefined" ? window.devicePixelRatio : 1) || 1;
+    return this.maxDpr !== null ? Math.min(raw, this.maxDpr) : raw;
+  }`;
+const adaptedDpr = `effectiveDpr() {
+    const raw = (typeof window !== "undefined" ? window.devicePixelRatio : 1) || 1;
+    const cssCap = this.wrapper ? Number.parseFloat(getComputedStyle(this.wrapper).getPropertyValue("--chart-canvas-max-dpr")) : NaN;
+    const cap = Math.min(this.maxDpr !== null ? this.maxDpr : Infinity, cssCap > 0 ? cssCap : Infinity);
+    return Number.isFinite(cap) ? Math.min(raw, cap) : raw;
+  }`;
 const canvasPatches = [
-  // Assigning an equal dimension still clears and resets a canvas context.
-  ["canvas.width = bw;\n      canvas.height = bh;", `/* Affentrader: retain the current backing buffer when its size is unchanged. */
-      if (canvas.width !== bw) canvas.width = bw;
-      if (canvas.height !== bh) canvas.height = bh;`],
-  ["for (const l of this.extLayers) size(l.canvas);", `for (const l of this.extLayers) {
+  [`for (const l of this.extLayers) {
+      const lazy = typeof l.instance.hasContent === "function" || this.layerGateActive(l) !== null;
+      if (!lazy || l.canvas.width > 0 && l.canvas.height > 0) size(l.canvas);
+      else sizeCss(l.canvas);
+    }`, `for (const l of this.extLayers) {
       if (l.instance.resizeBacking) {
         l.instance.resizeBacking(bw, bh);
-        l.canvas.style.width = \`\${pw}px\`;
-        l.canvas.style.height = \`\${ph}px\`;
-      } else size(l.canvas);
+        sizeCss(l.canvas);
+      } else {
+        const lazy = typeof l.instance.hasContent === "function" || this.layerGateActive(l) !== null;
+        if (!lazy || l.canvas.width > 0 && l.canvas.height > 0) size(l.canvas);
+        else sizeCss(l.canvas);
+      }
     }`],
-  [`const canvas = this.createPlotCanvas();
-    canvas.width = this.dataCanvas.width;
-    canvas.height = this.dataCanvas.height;
-    canvas.style.width = this.dataCanvas.style.width || "100%";
-    canvas.style.height = this.dataCanvas.style.height || "100%";
-    const entry = { def: base.def, instance: base.def.create(), canvas, channel, owner: model.id };
-    this.extLayers.push(entry);
-    this.plot.insertBefore(canvas, this.chromeCanvas);
-    entry.instance.mount(canvas);`, `const canvas = this.createPlotCanvas();
-    const instance = base.def.create();
-    if (!instance.resizeBacking) {
+  [`const lazy = typeof instance.hasContent === "function";
+    const canvas = this.createPlotCanvas({ minSize: 0 });
+    if (!lazy && this.dataCanvas.width > 0 && this.dataCanvas.height > 0) {
       canvas.width = this.dataCanvas.width;
       canvas.height = this.dataCanvas.height;
     }
     canvas.style.width = this.dataCanvas.style.width || "100%";
     canvas.style.height = this.dataCanvas.style.height || "100%";
-    const entry = { def: base.def, instance, canvas, channel, owner: model.id };
+    const entry = { def, instance, canvas, channel, owner: model.id, wasActive: false };
+    this.extLayers.push(entry);
+    this.plot.insertBefore(canvas, this.chromeCanvas);
+    entry.instance.mount(canvas);`, `const lazy = typeof instance.hasContent === "function" || typeof instance.resizeBacking === "function";
+    const canvas = this.createPlotCanvas({ minSize: 0 });
+    if (!lazy && this.dataCanvas.width > 0 && this.dataCanvas.height > 0) {
+      canvas.width = this.dataCanvas.width;
+      canvas.height = this.dataCanvas.height;
+    }
+    canvas.style.width = this.dataCanvas.style.width || "100%";
+    canvas.style.height = this.dataCanvas.style.height || "100%";
+    const entry = { def, instance, canvas, channel, owner: model.id, wasActive: false };
     this.extLayers.push(entry);
     this.plot.insertBefore(canvas, this.chromeCanvas);
     entry.instance.mount(canvas);
@@ -48,11 +63,7 @@ const canvasPatches = [
     }
     this.wrapper?.remove();
   }
-  // ── price data ──`],
-  ["l.instance.destroy?.();\n    l.canvas.remove();", `l.instance.destroy?.();
-    if (l.canvas.width) l.canvas.width = 0;
-    if (l.canvas.height) l.canvas.height = 0;
-    l.canvas.remove();`],
+  // ── price data`],
 ];
 const changes = [];
 let found = 0;
@@ -60,20 +71,33 @@ for (const name of await fs.readdir(dist)) {
   if (!/\.(?:js|cjs)$/.test(name) || name.endsWith(".min.js")) continue;
   const file = path.join(dist, name);
   const source = await fs.readFile(file, "utf8");
-  const oldCount = source.split(originalDpr).length - 1;
-  const newCount = source.split(adaptedDpr).length - 1;
-  if (oldCount + newCount === 0) continue;
-  if (oldCount + newCount !== 1) throw new Error(`Unexpected chart density anchor in ${name}.`);
   // The standalone build nests the renderer two spaces deeper than the ESM build.
   const indent = name.startsWith("vela.") ? "  " : "";
-  const indentLines = value => value.replaceAll("\n", `\n${indent}`).replace("size(l.canvas);", indent ? "size3(l.canvas);" : "size(l.canvas);");
-  let next = oldCount ? source.replace(originalDpr, adaptedDpr) : source;
+  const indentLines = value => value.replaceAll("\n", `\n${indent}`);
+  const dprBefore = indentLines(originalDpr);
+  const dprAfter = indentLines(adaptedDpr);
+  const oldCount = source.split(dprBefore).length - 1;
+  const newCount = source.split(dprAfter).length - 1;
+  if (oldCount + newCount === 0) continue;
+  if (oldCount + newCount !== 1) throw new Error(`Unexpected chart density anchor in ${name}.`);
+  let next = oldCount ? source.replace(dprBefore, dprAfter) : source;
   for (const [original, adapted] of canvasPatches) {
-    const before = indentLines(original);
-    const after = indentLines(adapted);
+    const sizeName = indent ? "size3(" : "size(";
+    const sizeCssName = indent ? "sizeCss(" : "sizeCss(";
+    const before = indentLines(original).replaceAll("size(", sizeName).replaceAll("sizeCss(", sizeCssName);
+    const after = indentLines(adapted).replaceAll("size(", sizeName).replaceAll("sizeCss(", sizeCssName);
     if (next.includes(after)) continue;
-    if (next.split(before).length !== 2) throw new Error(`Unexpected chart canvas sizing anchor in ${name}.`);
-    next = next.replace(before, after);
+    // Fallback if global bundle kept `size(` instead of `size3(`
+    const altBefore = indentLines(original);
+    const altAfter = indentLines(adapted);
+    if (next.includes(altAfter)) continue;
+    if (next.split(before).length === 2) {
+      next = next.replace(before, after);
+    } else if (next.split(altBefore).length === 2) {
+      next = next.replace(altBefore, altAfter);
+    } else {
+      throw new Error(`Unexpected chart canvas sizing anchor in ${name}.`);
+    }
   }
   found++;
   if (next !== source) changes.push({ file, source: next });

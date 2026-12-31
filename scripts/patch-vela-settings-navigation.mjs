@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { build } from "esbuild";
 const require = createRequire(import.meta.url), entry = require.resolve("@luxalgo/vela"), dist = path.dirname(entry);
 const info = JSON.parse(await fs.readFile(path.join(dist, "../package.json"), "utf8"));
-if (info.version !== "0.11.2") throw new Error(`Review settings-navigation adapter for Vela ${info.version}.`);
+if (info.version !== "0.11.12") throw new Error(`Review settings-navigation adapter for Vela ${info.version}.`);
 const uiDist = path.dirname(createRequire(entry).resolve("@luxalgo/vela-ui/dialog"));
 const bundle = await build({ entryPoints: ["lib/chart/settingsRail.ts"], bundle: true, write: false, format: "iife", globalName: "affentraderSettingsNavigation", minify: true, target: "es2020" });
 const begin = "/* Affentrader settings navigation begin */", end = "/* Affentrader settings navigation end */";

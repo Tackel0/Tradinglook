@@ -1,6 +1,6 @@
 # Affentrader · AffenTerminal (TradingLook)
 
-A self-hosted charting workspace for crypto, stocks from 18 exchanges, tokenized equities, ETFs, indices, forex and Hyperliquid/Bybit perpetual futures, built with Next.js App Router, TypeScript, Tailwind CSS, Zustand, Vela 0.11.2 and Vela-PineTS 0.3.6. The interface follows the observed TradingView chart layout and design language, with its own AffenTerminal identity. The [parity audit](docs/tradingview-parity.md) lists every TradingView capability against what is implemented, how it was checked, and what cannot be delivered from a repository (native app-store binaries, hosted brokerage integrations, third-party protected scripts).
+A self-hosted charting workspace for crypto, stocks from 18 exchanges, tokenized equities, ETFs, indices, forex and Hyperliquid/Bybit perpetual futures, built with Next.js App Router, TypeScript, Tailwind CSS, Zustand, Vela 0.11.12 and Vela-PineTS 0.3.10. The interface follows the observed TradingView chart layout and design language, with its own AffenTerminal identity. The [parity audit](docs/tradingview-parity.md) lists every TradingView capability against what is implemented, how it was checked, and what cannot be delivered from a repository (native app-store binaries, hosted brokerage integrations, third-party protected scripts).
 
 <p align="left">
   <a href="https://affenterminal.livelydesert-dd29fc84.germanywestcentral.azurecontainerapps.io/?install=ios">
@@ -11,6 +11,9 @@ A self-hosted charting workspace for crypto, stocks from 18 exchanges, tokenized
   </a>
   <a href="https://affenterminal.livelydesert-dd29fc84.germanywestcentral.azurecontainerapps.io/">
     <img src="https://img.shields.io/badge/Live%20Web%20App-%C3%96ffnen-089981?style=for-the-badge&logo=safari&logoColor=white" alt="Live Web App öffnen" />
+  </a>
+  <a href="https://ko-fi.com/F8P32D63KK">
+    <img src="https://img.shields.io/badge/Support%20me%20on-Ko--fi-72a4f2?style=for-the-badge&logo=ko-fi&logoColor=white" alt="Support me on Ko-fi" />
   </a>
   <a href="https://www.paypal.com/ncp/payment/LG9F4X575FJPS">
     <img src="https://img.shields.io/badge/PayPal-Unterst%C3%BCtzen-00457C?style=for-the-badge&logo=paypal&logoColor=white" alt="Über PayPal unterstützen" />
@@ -116,7 +119,7 @@ If you expose the app beyond your own machine, put it behind HTTPS and an authen
 
 ## Support
 
-TradingLook / Affentrader is completely free and open to use in the browser. If it saves you time or money and you'd like to help cover server costs, you can optionally support the project via **[PayPal](https://www.paypal.com/ncp/payment/LG9F4X575FJPS)** 💳.
+TradingLook / Affentrader is completely free and open to use in the browser. If it saves you time or money and you'd like to help cover server costs, you can optionally support the project via **[Ko-fi](https://ko-fi.com/F8P32D63KK)** 💙 or **[PayPal](https://www.paypal.com/ncp/payment/LG9F4X575FJPS)** 💳.
 
 ## Beyond the original charting core
 

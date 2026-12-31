@@ -11,4 +11,6 @@ minimumReleaseAgeExclude:
   - '@next/swc-win32-arm64-msvc@16.4.3'
   - '@next/swc-win32-x64-msvc@16.4.3'
   - next@16.4.3
-  - '@luxalgo/vela@0.11.2'
+  - '@luxalgo/vela@0.11.12'
+  - '@luxalgo/vela-ui@0.4.8'
+  - '@luxalgo/vela-pinets@0.3.10'

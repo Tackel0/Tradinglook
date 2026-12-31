@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const dist = path.dirname(require.resolve("@luxalgo/vela"));
 const info = JSON.parse(await fs.readFile(path.join(dist, "../package.json"), "utf8"));
-if (info.version !== "0.11.2") {
+if (info.version !== "0.11.12") {
   throw new Error(`Review the touch pinch adapter before using Vela ${info.version}.`);
 }
 
@@ -109,7 +109,7 @@ for (const name of await fs.readdir(dist)) {
 }
 
 if (found !== 5) {
-  throw new Error(`Expected five Vela 0.11.2 touch pinch bundles; found ${found}.`);
+  throw new Error(`Expected five Vela 0.11.12 touch pinch bundles; found ${found}.`);
 }
 
 for (const { file, source } of changes) {

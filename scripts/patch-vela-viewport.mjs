@@ -3,7 +3,7 @@ import path from "node:path";
 import {createRequire} from "node:module";
 const require=createRequire(import.meta.url),dist=path.dirname(require.resolve("@luxalgo/vela"));
 const info=JSON.parse(await fs.readFile(path.join(dist,"../package.json"),"utf8"));
-if(info.version!=="0.11.2")throw new Error(`Review the native viewport adapter before using Vela ${info.version}.`);
+if(info.version!=="0.11.12")throw new Error(`Review the native viewport adapter before using Vela ${info.version}.`);
 const original="var MIN_BAR_SPACING = 0.5;",legacy="/* Affentrader: fit the bounded 20000-bar window on narrow charts. */ var MIN_BAR_SPACING = 0.01;",patched="/* Affentrader: fit the bounded 20000-bar window on narrow charts. */ var MIN_BAR_SPACING = 0.001;";
 const clamp = "const bs = Math.max(MIN_BAR_SPACING, Math.min(maxBs, barSpacing));";
 const bounded = "const minBs = Math.max(MIN_BAR_SPACING, Math.min(maxBs, W / ((n + 6) * scale)));";
@@ -25,7 +25,7 @@ for(const name of await fs.readdir(dist)){
   else if (unclamped) updated = updated.replace(clamp, `${bounded} /* Affentrader: zoom out to loaded bars plus six slots. */\n${name === "vela.global.js" ? "      " : "    "}const bs = Math.max(minBs, Math.min(maxBs, barSpacing));`);
   if (updated !== source) changes.push({file,source:updated});
 }
-if(found!==5)throw new Error(`Expected five Vela 0.11.2 viewport bundles; found ${found}.`);
+if(found!==5)throw new Error(`Expected five Vela 0.11.12 viewport bundles; found ${found}.`);
 for(const {file,source} of changes){
   // Replace the directory entry instead of modifying a potentially shared package hardlink.
   const temporary=`${file}.affentrader-tmp`;

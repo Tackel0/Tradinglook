@@ -7,7 +7,7 @@ const require = createRequire(import.meta.url);
 const entry = require.resolve("@luxalgo/vela");
 const dist = path.dirname(entry);
 const { version } = JSON.parse(await fs.readFile(path.join(dist, "../package.json"), "utf8"));
-if (version !== "0.11.2") throw new Error(`Review color-picker adapter for Vela ${version}.`);
+if (version !== "0.11.12") throw new Error(`Review color-picker adapter for Vela ${version}.`);
 const uiDist = path.dirname(createRequire(entry).resolve("@luxalgo/vela-ui/color-picker"));
 const bundle = await build({ entryPoints: ["lib/chart/colorPickerEnhancement.ts"], bundle: true, write: false,
   format: "iife", globalName: "affentraderColorPicker", minify: true, target: "es2020" });

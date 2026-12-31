@@ -12,11 +12,11 @@ importers:
         specifier: 0.32.0
         version: 0.32.0
       '@luxalgo/vela':
-        specifier: 0.11.2
-        version: 0.11.2
+        specifier: 0.11.12
+        version: 0.11.12
       '@luxalgo/vela-pinets':
-        specifier: 0.3.6
-        version: 0.3.6(@luxalgo/vela@0.11.2)(pinets@0.13.0)
+        specifier: 0.3.10
+        version: 0.3.10(@luxalgo/vela@0.11.12)(pinets@0.13.0)
       '@netlify/blobs':
         specifier: ^11.1.7
         version: 11.1.7
@@ -753,14 +753,14 @@ packages:
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
 
-  '@luxalgo/vela-pinets@0.3.6':
-    resolution: {integrity: sha512-5igWB/2XyEroCw0d2/4mTrP3eOE/k9PAIm9Zb3mTKqg8RVjW/dAEHYLzZC6Gj592bgES0NhtD1TIpXOTWYtNug==}
+  '@luxalgo/vela-pinets@0.3.10':
+    resolution: {integrity: sha512-XUiPB/h5pXZbSl4NFfXHHFHHHDYztdsBAK168ZohDQmwsy4lubSsJY2EYtMIFECu0ZXp9rMoDOqh4TxRr6JRdQ==}
     peerDependencies:
       '@luxalgo/vela': ^0.7.7 || ^0.8.0 || ^0.9.0 || ^0.10.0 || ^0.11.0
       pinets: '>=0.13.0'
 
-  '@luxalgo/vela-ui@0.4.7':
-    resolution: {integrity: sha512-nC5W1KK9jGAREG2b4TGRECTeBndd34PqQfpfZzDKcFqaavAMkZi5eBz0fbg3/tSk8stPyP6Sy/ViNQXdBiBoxg==}
+  '@luxalgo/vela-ui@0.4.8':
+    resolution: {integrity: sha512-IT3BQ/q72I9QneUba7zTPpfLRhhdY85LYIpETBE6vf3Sjybw1gY9KmsI6UT1MvUhFuNOyR4yZDciPESdaDjtAQ==}
     hasBin: true
     peerDependencies:
       postcss-lit: ^1.4.1
@@ -774,8 +774,8 @@ packages:
       stylelint-config-recommended:
         optional: true
 
-  '@luxalgo/vela@0.11.2':
-    resolution: {integrity: sha512-Tb1U97uScQA39GynbfQT4jUKgKBpzdk/3MMTzG3j6QORmwmdZab4baLVY64CMfPEH4ulhzJ+ZCAB9X3qgii8Bw==}
+  '@luxalgo/vela@0.11.12':
+    resolution: {integrity: sha512-7IdOV0gzYt/DSuAJBaZXDkE0yHt2l4LczP5Ht1H44ia0sNEVt2D0rCNM68xGldipl6O8qK74u/yxUNw037wnzA==}
 
   '@modelcontextprotocol/sdk@1.32.2':
     resolution: {integrity: sha512-SWsVtH/0vULSQStoZ6xxH2K09Li8fXYTMC64ZeogCdpZ3XSi1eCPOByV1OpuJxuI3OcmHhosDWYyii07tpPsLw==}
@@ -3025,18 +3025,18 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.2
       '@jridgewell/sourcemap-codec': 1.6.0
 
-  '@luxalgo/vela-pinets@0.3.6(@luxalgo/vela@0.11.2)(pinets@0.13.0)':
+  '@luxalgo/vela-pinets@0.3.10(@luxalgo/vela@0.11.12)(pinets@0.13.0)':
     dependencies:
-      '@luxalgo/vela': 0.11.2
+      '@luxalgo/vela': 0.11.12
       pinets: 0.13.0
 
-  '@luxalgo/vela-ui@0.4.7':
+  '@luxalgo/vela-ui@0.4.8':
     dependencies:
       '@zag-js/clipboard': 1.49.0
       '@zag-js/collapsible': 1.49.0
-      '@zag-js/core': 1.46.0
+      '@zag-js/core': 1.49.0
       '@zag-js/dialog': 1.46.0
-      '@zag-js/dom-query': 1.46.0
+      '@zag-js/dom-query': 1.49.0
       '@zag-js/file-upload': 1.49.0
       '@zag-js/listbox': 1.49.0
       '@zag-js/menu': 1.46.0
@@ -3046,12 +3046,12 @@ snapshots:
       '@zag-js/tabs': 1.49.0
       '@zag-js/toggle-group': 1.49.0
       '@zag-js/tooltip': 1.46.0
-      '@zag-js/types': 1.46.0
+      '@zag-js/types': 1.49.0
       '@zag-js/vanilla': 1.46.0
 
-  '@luxalgo/vela@0.11.2':
+  '@luxalgo/vela@0.11.12':
     dependencies:
-      '@luxalgo/vela-ui': 0.4.7
+      '@luxalgo/vela-ui': 0.4.8
     transitivePeerDependencies:
       - postcss-lit
       - stylelint
@@ -3061,7 +3061,7 @@ snapshots:
     dependencies:
       '@hono/node-server': 2.1.8(hono@4.13.18)
       ajv: 8.20.0
-      ajv-formats: 3.0.1(ajv@8.20.0)
+      ajv-formats: 3.0.1
       content-type: 1.0.5
       cors: 2.8.6
       cross-spawn: 7.0.6
@@ -3724,8 +3724,8 @@ snapshots:
 
   agent-base@7.1.4: {}
 
-  ajv-formats@3.0.1(ajv@8.20.0):
-    optionalDependencies:
+  ajv-formats@3.0.1:
+    dependencies:
       ajv: 8.20.0
 
   ajv@8.20.0:
