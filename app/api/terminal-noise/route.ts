@@ -1,6 +1,6 @@
 import { isYahooTicker } from "@/lib/symbolId";
 import { logError } from "@/lib/server/logger";
-import { yahooChart } from "@/lib/server/yahoo";
+import { ByokRequiredError, yahooChart, type EquityByokContext } from "@/lib/server/yahoo";
 import { adjustForDividends } from "@/lib/market/yahoo";
 import { buildNoiseDataset, type NoiseApiPayload } from "@/lib/terminal/noiseMeter";
 import {
@@ -28,10 +28,16 @@ export async function GET(request: Request) {
 
   if (!isYahooTicker(rawTicker)) {
     return Response.json(
-      { error: "Bitte gib einen gültigen Yahoo-Ticker ein (z. B. SPY, QQQ, ^GSPC, ^NDX, ^GDAXI, NVDA)." },
+      { error: "Bitte gib einen gültigen Ticker ein (z. B. SPY, QQQ, ^GSPC, ^NDX, ^GDAXI, NVDA)." },
       { status: 400 },
     );
   }
+
+  const byok: EquityByokContext = {
+    twelveDataKey: request.headers.get("x-twelvedata-api-key")?.trim() || undefined,
+    alpacaKey: request.headers.get("x-alpaca-key")?.trim() || undefined,
+    alpacaSecret: request.headers.get("x-alpaca-secret")?.trim() || undefined,
+  };
 
   try {
     const now = Date.now();
@@ -53,6 +59,7 @@ export async function GET(request: Request) {
           extended: false,
         },
         fetcher,
+        byok,
       ),
       yahooChart(
         {
@@ -63,6 +70,7 @@ export async function GET(request: Request) {
           extended: true,
         },
         fetcher,
+        byok,
       ).catch(() => null),
     ]);
 
@@ -119,9 +127,12 @@ export async function GET(request: Request) {
       headers: { "cache-control": "private, max-age=30" },
     });
   } catch (error) {
+    if (error instanceof ByokRequiredError) {
+      return Response.json({ error: error.message, byokRequired: true }, { status: 401 });
+    }
     logError("api.terminalNoise.error", error, { ticker: rawTicker, years });
     return Response.json(
-      { error: "Historische Marktdaten von Yahoo Finance sind aktuell nicht verfügbar." },
+      { error: "Historische Marktdaten sind aktuell nicht verfügbar." },
       { status: 503 },
     );
   }

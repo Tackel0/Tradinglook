@@ -155,9 +155,23 @@ export function NoiseMeterPanel({
     setError("");
     void (async () => {
       try {
+        const headers: Record<string, string> = {};
+        const { twelveDataApiKey } = await import("@/stores/useTwelveDataStore");
+        const { alpacaCredentials, hasAlpacaCredentials } = await import("@/stores/useAlpacaStore");
+        const tdKey = twelveDataApiKey();
+        if (tdKey) headers["X-TwelveData-Api-Key"] = tdKey;
+        if (hasAlpacaCredentials()) {
+          try {
+            const creds = alpacaCredentials();
+            headers["X-Alpaca-Key"] = creds.key;
+            headers["X-Alpaca-Secret"] = creds.secret;
+          } catch {
+            // Ignore transient disconnect
+          }
+        }
         const res = await fetch(
           `/api/terminal-noise?ticker=${encodeURIComponent(ticker)}&years=${years}`,
-          { signal: controller.signal },
+          { headers, signal: controller.signal },
         );
         const body = (await res.json().catch(() => null)) as (NoiseApiPayload & { error?: string }) | null;
         if (!res.ok || !body) throw new Error(body?.error || `HTTP ${res.status}`);

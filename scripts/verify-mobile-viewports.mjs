@@ -762,6 +762,7 @@ const MOCKED_API_PREFIXES = new Set([
   "/api/terminal-fundamentals",
   "/api/terminal-markets",
   "/api/terminal-capm",
+  "/api/terminal-noise",
   "/api/stock-heatmap",
   "/api/stock-base",
   "/api/market",
