@@ -2060,7 +2060,7 @@ async function run() {
         await waitForPagePredicate(cdp, `(() => {
           const sources = Array.from(document.querySelectorAll('.search-modal .result-exchange'));
           return sources.length === 2 && !sources.some(s => s.textContent.includes("NASDAQ"));
-        })()`, "disabling Yahoo Finance hides NASDAQ results");
+        })()`, "disabling Twelve Data hides NASDAQ results");
         await tapWorkspaceTarget(cdp, ".search-venue-reset", 36);
         await waitForPagePredicate(cdp, `(() => {
           const sources = Array.from(document.querySelectorAll('.search-modal .result-exchange'));
@@ -2815,8 +2815,8 @@ async function run() {
       await waitForPagePredicate(cdp, '!!document.querySelector(".search-venue-toggle")', "desktop exchange filter");
       await cdp.send("Runtime.evaluate", { expression: 'document.querySelector(".search-venue-toggle").click()' });
       await waitForPagePredicate(cdp, '!!document.querySelector(".search-exchange-chips")', "exchange choices");
-      await cdp.send("Runtime.evaluate", { expression: `[...document.querySelectorAll(".search-exchange-chip")].find(b => b.textContent.trim() === "Yahoo Finance").click()` });
-      await waitForPagePredicate(cdp, `[...document.querySelectorAll(".search-exchange-chip")].some(b => b.textContent.trim() === "Yahoo Finance" && b.getAttribute("aria-pressed") === "false")`, "Yahoo disabled");
+      await cdp.send("Runtime.evaluate", { expression: `[...document.querySelectorAll(".search-exchange-chip")].find(b => b.textContent.trim() === "Twelve Data").click()` });
+      await waitForPagePredicate(cdp, `[...document.querySelectorAll(".search-exchange-chip")].some(b => b.textContent.trim() === "Twelve Data" && b.getAttribute("aria-pressed") === "false")`, "Twelve Data disabled");
       await cdp.send("Runtime.evaluate", { expression: `document.querySelector('.search-modal [aria-label="Close dialog"]').click()` });
       await waitForPagePredicate(cdp, '!document.querySelector(".search-modal")', "desktop search closed");
       await cdp.send("Runtime.evaluate", { expression: 'document.querySelector(".interval-picker .interval-button").click()' });
