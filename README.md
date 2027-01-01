@@ -1,12 +1,12 @@
-# Affentrader · AffenTerminal (TradingLook)
+# TradingLook · AffenTerminal (Affentrader)
 
-A self-hosted charting workspace for crypto, stocks from 18 exchanges, tokenized equities, ETFs, indices, forex and Hyperliquid/Bybit perpetual futures, built with Next.js App Router, TypeScript, Tailwind CSS, Zustand, Vela 0.11.12 and Vela-PineTS 0.3.10. The interface follows the observed TradingView chart layout and design language, with its own AffenTerminal identity. The [parity audit](docs/tradingview-parity.md) lists every TradingView capability against what is implemented, how it was checked, and what cannot be delivered from a repository (native app-store binaries, hosted brokerage integrations, third-party protected scripts).
+A self-hosted, open-source charting &amp; research workspace for crypto, 24/7 tokenized equities, global stocks from 18 exchanges (via legal BYOK), ETFs, indices, forex and Hyperliquid/Bybit perpetual futures — built with Next.js 16 App Router, TypeScript, Tailwind CSS, Zustand, **Vela 0.11.12** and **Vela-PineTS 0.3.10**. The interface follows a dense institutional charting layout with its own AffenTerminal identity and runs exclusively on **100% legal official public APIs + user-supplied BYOK keys (Alpaca &amp; Twelve Data)**.
 
 <p align="left">
   <a href="https://affenterminal.livelydesert-dd29fc84.germanywestcentral.azurecontainerapps.io/?install=ios">
     <img src="https://img.shields.io/badge/iPhone%20%2F%20iPad-Als%20PWA%20installieren-007AFF?style=for-the-badge&logo=apple&logoColor=white" alt="Auf iPhone / iPad als PWA installieren" />
   </a>
-  <a href="https://github.com/Tackel0/affentrader/raw/refs/tags/android-apk-v1.0.1/affentrader-android-v1.0.1.apk">
+  <a href="https://github.com/Tackel0/Tradinglook/raw/refs/tags/android-apk-v1.0.1/affentrader-android-v1.0.1.apk">
     <img src="https://img.shields.io/badge/Android%20App-APK%20v1.0.1%20laden-3DDC84?style=for-the-badge&logo=android&logoColor=111111" alt="Android App APK v1.0.1 herunterladen" />
   </a>
   <a href="https://affenterminal.livelydesert-dd29fc84.germanywestcentral.azurecontainerapps.io/">
@@ -18,11 +18,32 @@ A self-hosted charting workspace for crypto, stocks from 18 exchanges, tokenized
   <a href="https://www.paypal.com/ncp/payment/LG9F4X575FJPS">
     <img src="https://img.shields.io/badge/PayPal-Unterst%C3%BCtzen-00457C?style=for-the-badge&logo=paypal&logoColor=white" alt="Über PayPal unterstützen" />
   </a>
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-AGPL--3.0-blue?style=for-the-badge" alt="GNU AGPL v3.0 License" />
+  </a>
 </p>
 
 > **Mobile Apps (iPhone &amp; Android):**
 > - **iPhone / iPad (Safari PWA):** Tippe oben auf **„Als PWA installieren“** (oder öffne die App einfach in **Safari** — es erscheint automatisch ein Installations-Popup): **1.** Unten auf **Teilen** tippen · **2.** **„Zum Home-Bildschirm“** wählen · **3.** **„Hinzufügen“** tippen → Vollbild-App ohne Safari-Leiste (jederzeit auch über **Menü → Auf iPhone installieren (PWA)**).
-> - **Android App (v1.0.1):** Lade die [**Android-APK direkt herunter**](https://github.com/Tackel0/affentrader/raw/refs/tags/android-apk-v1.0.1/affentrader-android-v1.0.1.apk) oder öffne die [**GitHub Releases**](https://github.com/Tackel0/affentrader/releases/latest) (inkl. integrierter App-Ansicht über **„In der App öffnen“** · SHA-256: `24c5ec33dc595ff24697857323b54046cce87b1164750c57f19a1e0b2149b3dc`).
+> - **Android App (v1.0.1):** Lade die [**Android-APK direkt herunter**](https://github.com/Tackel0/Tradinglook/raw/refs/tags/android-apk-v1.0.1/affentrader-android-v1.0.1.apk) oder öffne die [**GitHub Releases**](https://github.com/Tackel0/Tradinglook/releases/latest) (inkl. integrierter App-Ansicht über **„In der App öffnen“** · SHA-256: `24c5ec33dc595ff24697857323b54046cce87b1164750c57f19a1e0b2149b3dc`).
+
+## Datenquellen &amp; API-Keys (100 % legal · BYOK)
+
+TradingLook verzichtet vollständig auf unlizenzierte oder gescrapte Endpunkte (kein Yahoo Finance, kein TradingView Scanner/Logo-CDN, kein Finviz/OpenInsider/Nasdaq-Scraping):
+
+| Bereich | Anbieter / Quelle | API-Key nötig? |
+| --- | --- | --- |
+| **Krypto Spot &amp; Perpetuals** | Binance, Hyperliquid, Bybit, Kraken | Nein — sofort live |
+| **24/7 Tokenisierte US-Aktien, Indizes &amp; Metalle** (`HL:xyz:NVDA`, `HL:xyz:US500`, `HL:xyz:GOLD`, `NVDABUSDT`) | Hyperliquid XYZ, Binance, Bybit, Kraken | Nein — sofort live |
+| **Krypto-Optionen (BTC, ETH, SOL · Walls, GEX, Max Pain)** | Deribit Public API | Nein — sofort live |
+| **Makro, Staatsanleihen, G8-FX, US-Fundamentals &amp; Insider** | FRED, EZB / Frankfurter, U.S. Treasury, SEC EDGAR (XBRL &amp; Form 4 XML), Polymarket, Digitraffic AIS, Open-Meteo | Nein — sofort live |
+| **Klassische US-Aktien, ETFs &amp; US-Optionen** | **[Alpaca Markets](https://app.alpaca.markets/signup)** (Free Basic / Paper-Account · IEX Echtzeit, SIP Delayed, Options Snapshots) | **Eigener kostenloser Key (BYOK)** |
+| **Xetra (`.DE`), EU, UK, globale Aktien, Indizes &amp; FX** | **[Twelve Data](https://twelvedata.com/register)** (Free Plan: 800 Abrufe/Tag · keine Kreditkarte) | **Eigener kostenloser Key (BYOK)** |
+
+### Einrichtung in 30 Sekunden (im integrierten Assistenten)
+1. Öffne in der App **Menü → Market data connections** (oder klicke direkt auf den Hinweis-Button in jedem Aktien-Chart).
+2. Wähle **Alpaca US** (für US-Aktien/ETFs/Optionen) und/oder **Twelve Data** (für Xetra `SAP.DE`, `RHM.DE`, EU &amp; weltweit) — der Assistent führt mit Direkt-Links direkt zur kostenlosen Registrierung und API-Key-Seite.
+3. Optionales Häkchen **„Keys lokal in diesem Browser merken“** setzen: Deine Keys bleiben ausschließlich in deinem Browser, werden **niemals** auf dem Server gespeichert und niemals in Cloud-Sync oder Backups aufgenommen.
 
 ![Affentrader Dark Charting Workspace](docs/screenshots/workspace-dark.png)
 
@@ -31,8 +52,8 @@ A self-hosted charting workspace for crypto, stocks from 18 exchanges, tokenized
 <table>
   <tr>
     <td align="center">
-      <strong>Put &amp; Call Walls, Gamma Flip &amp; Max Pain (Chart Overlay · Zero API Key)</strong><br />
-      <img src="docs/screenshots/options-walls.png" alt="Put and Call Walls, Gamma Flip, Max Pain and Expected Move drawn live on the chart without an API key" width="100%" />
+      <strong>Put &amp; Call Walls, Gamma Flip &amp; Max Pain (Deribit Public &amp; Alpaca BYOK)</strong><br />
+      <img src="docs/screenshots/options-walls.png" alt="Put and Call Walls, Gamma Flip, Max Pain and Expected Move drawn live on the chart" width="100%" />
     </td>
     <td align="center">
       <strong>Options Flow &amp; Dealer GEX Suite (Strike Profile, 25Δ Skew &amp; Greeks)</strong><br />
@@ -45,24 +66,24 @@ A self-hosted charting workspace for crypto, stocks from 18 exchanges, tokenized
       <img src="docs/screenshots/ai-chart-analysis.png" alt="AI Chartanalyse v2 drawing Market Structure, Order Blocks, FVG, S/R, POC, Options Confluence and live zero-look-ahead Chart-Backtest" width="100%" />
     </td>
     <td align="center">
-      <strong>Complete Indicator &amp; Order-Flow Catalog (All 108 Studies)</strong><br />
-      <img src="docs/screenshots/indicators-all-108.png" alt="Complete visual overview of all 108 built-in indicators across Trend, Momentum, Volatility, Volume, Order Flow and Pine Script" width="100%" />
+      <strong>Complete Indicator &amp; Order-Flow Catalog (All 109 Studies)</strong><br />
+      <img src="docs/screenshots/indicators-all-108.png" alt="Complete visual overview of built-in indicators across Trend, Momentum, Volatility, Volume, Order Flow and Pine Script" width="100%" />
     </td>
   </tr>
   <tr>
     <td align="center">
-      <strong>Interactive Indicators &amp; Strategies Picker (108 Studies)</strong><br />
-      <img src="docs/screenshots/indicators-catalog.png" alt="Affentrader Indicators and Strategies modal showing 108 searchable studies across all categories" width="100%" />
+      <strong>Interactive Indicators &amp; Strategies Picker (109 Studies)</strong><br />
+      <img src="docs/screenshots/indicators-catalog.png" alt="Affentrader Indicators and Strategies modal showing searchable studies across all categories" width="100%" />
     </td>
     <td align="center">
       <strong>Live Order Flow, Footprint, CVD, Heatmaps &amp; Volume Profiles</strong><br />
-      <img src="docs/screenshots/indicators-orderflow.png" alt="Affentrader Order Flow indicator selection including VWAP Bands, CVD, Volume Delta, Rolling Volume Profile and Volume Tails" width="100%" />
+      <img src="docs/screenshots/indicators-orderflow.png" alt="Affentrader Order Flow indicator selection including Live Footprint Candle, VWAP Bands, CVD, Volume Delta, Rolling Volume Profile and Volume Tails" width="100%" />
     </td>
   </tr>
   <tr>
     <td align="center">
-      <strong>AffenTerminal — 3-Pane Research Workstation</strong><br />
-      <img src="docs/screenshots/terminal.png" alt="AffenTerminal 3-Pane Research Workstation with Setups, Fundamentals and Global Markets" width="100%" />
+      <strong>AffenTerminal — Multi-Pane Research Workstation (Home, FX, Options, OSINT)</strong><br />
+      <img src="docs/screenshots/terminal.png" alt="AffenTerminal Research Workstation with Macro Home, FX Strength, Setups, Fundamentals and Global Markets" width="100%" />
     </td>
     <td align="center">
       <strong>NoiseMeter — T+1 Volatility &amp; Pattern Scanner</strong><br />
@@ -82,20 +103,20 @@ A self-hosted charting workspace for crypto, stocks from 18 exchanges, tokenized
 </table>
 
 <details>
-<summary><strong>Complete Indicator Catalog — All 108 Built-in Studies (click to expand)</strong></summary>
+<summary><strong>Complete Indicator Catalog — All 109 Built-in Studies (click to expand)</strong></summary>
 
 - **Trend &amp; Moving Averages (20):** Simple Moving Average (SMA), Exponential Moving Average (EMA), Weighted Moving Average (WMA), Hull Moving Average (HMA), Supertrend, Parabolic SAR, ZigZag, Moving Average, Smoothed Moving Average, Zero-Lag Exponential Moving Average (ZLEMA), Variable Index Dynamic Average (VIDYA), Moving Average Envelope, Least Squares Moving Average (LSMA), Linear Regression Slope, Aroon, Average Directional Index (ADX), Vortex Indicator, Pivot Points Standard, 52-Week High/Low, Williams Fractal.
 - **Momentum &amp; Oscillators (25):** Relative Strength Index (RSI), Moving Average Convergence Divergence (MACD), Stochastic Oscillator, Commodity Channel Index (CCI), Williams Alligator, Gator Oscillator, Stochastic RSI, Percentage Price Oscillator (PPO), Awesome Oscillator, Williams %R, Chande Momentum Oscillator (CMO), Connors RSI, Fisher Transform, TRIX, True Strength Index (TSI), SMI Ergodic Oscillator, Schaff Trend Cycle, Know Sure Thing (KST), Coppock Curve, Detrended Price Oscillator (DPO), Rate of Change (ROC), Ultimate Oscillator, Relative Vigor Index (RVI), Balance of Power, Elder Ray.
 - **Volatility &amp; Channels (16):** Bollinger Bands, Average True Range (ATR), Bollinger Bands %B, Bollinger Bands Width, Keltner Channels, Donchian Channels, Chandelier Exit, Chande Kroll Stop, Relative Volatility Index, TTM Squeeze, Historical Volatility, Chaikin Volatility, Mass Index, Standard Deviation, Ulcer Index, Choppiness Index.
 - **Volume &amp; Money Flow (17):** Volume, On Balance Volume (OBV), Visible Range Volume Profile (VPVR), Accumulation / Distribution, Chaikin Money Flow (CMF), Chaikin Oscillator, Ease of Movement, Force Index, Klinger Oscillator, Money Flow Index (MFI), Negative Volume Index (NVI), Positive Volume Index (PVI), Price Volume Trend (PVT), Volume Oscillator, Percentage Volume Oscillator, Volume Flow Indicator, Intraday Intensity.
-- **Order Flow &amp; Volume Profiles (25):** VWAP Bands, Cumulative Volume Delta (CVD), Volume Delta, Rolling Volume Profile, Visible Range Volume Tails, Rolling Volume Tails, Session Volume Tails, Fixed Range Volume Tails, Volume Bubbles, Trade Count, Trade Count Delta, Cumulative Trade Count Delta (CTCD), Bar Stats, Anchored VWAP (AVWAP), Session Volume Profile (SVP), Liquidity Heatmap, Liquidation Levels Heatmap, Fixed Range Volume Profile (FRVP), Footprint, Visible Range Footprint, Volume Nodes (HVN / LVN), Absorption &amp; Exhaustion, Delta Divergence (Price vs CVD), TPO / Market Profile, Time Price Opportunity (TPO Overlay).
+- **Order Flow &amp; Volume Profiles (26):** Live Footprint Candle (standalone, works alongside regular candles), VWAP Bands, Cumulative Volume Delta (CVD), Volume Delta, Rolling Volume Profile, Visible Range Volume Tails, Rolling Volume Tails, Session Volume Tails, Fixed Range Volume Tails, Volume Bubbles, Trade Count, Trade Count Delta, Cumulative Trade Count Delta (CTCD), Bar Stats, Anchored VWAP (AVWAP), Session Volume Profile (SVP), Liquidity Heatmap, Liquidation Levels Heatmap, Fixed Range Volume Profile (FRVP), Footprint, Visible Range Footprint, Volume Nodes (HVN / LVN), Absorption &amp; Exhaustion, Delta Divergence (Price vs CVD), TPO / Market Profile, Time Price Opportunity (TPO Overlay).
 - **Pine Script (SMC) &amp; Derived (5):** Ichimoku Cloud (`PineTS`), Market Structure / Order Blocks / FVG (`PineTS`), Liquidity Sweeps (`PineTS`), Machine Learning · k-NN Momentum (`PineTS`), Indicator on Indicator (`Derived` — e.g. SMA of RSI or Bollinger Bands of MACD).
 
 </details>
 
 ## Run
 
-Current work prioritizes the core chart and TradingView layout: navigation, market data, indicators, drawings, watchlists and alerts. Live broker trading and social features are deferred. See the [core verification record](docs/core-functions.md) for actual tests, browser checks and remaining limits.
+Current work prioritizes the core chart, order-flow suite and AffenTerminal workstation: navigation, legal market data, indicators, drawings, watchlists and alerts. Live broker execution is intentionally excluded. See the [core verification record](docs/core-functions.md) for actual tests, browser checks and remaining limits.
 
 ```powershell
 pnpm install
@@ -109,7 +130,7 @@ pnpm build
 pnpm start
 ```
 
-Use Node.js 22.12 or newer. No exchange account, API key, or browser login is needed.
+Use Node.js 22.12 or newer. Crypto, 24/7 tokenized US stocks, macro/bonds, FX strength and crypto options work immediately without any login or API key; for traditional exchanges (Xetra, EU, US stocks/ETFs/options), connect your own free Alpaca or Twelve Data key in **Menu → Market data connections**.
 
 ### Server key
 
@@ -119,7 +140,7 @@ If you expose the app beyond your own machine, put it behind HTTPS and an authen
 
 ## Support
 
-TradingLook / Affentrader is completely free and open to use in the browser. If it saves you time or money and you'd like to help cover server costs, you can optionally support the project via **[Ko-fi](https://ko-fi.com/F8P32D63KK)** 💙 or **[PayPal](https://www.paypal.com/ncp/payment/LG9F4X575FJPS)** 💳.
+TradingLook / Affentrader is completely free and open-source under GNU AGPL v3.0. If it saves you time or money and you'd like to help cover server costs, you can optionally support the project via **[Ko-fi](https://ko-fi.com/F8P32D63KK)** 💙 or **[PayPal](https://www.paypal.com/ncp/payment/LG9F4X575FJPS)** 💳.
 
 ## Beyond the original charting core
 
@@ -164,7 +185,7 @@ TradingLook / Affentrader is completely free and open to use in the browser. If 
 - **Alert lifetime:** [durable activity tracking](docs/alert-lifecycle.md) expires inactive browser/server subscriptions after over a year without saved edits or triggers. Legacy alerts receive a tracking grace period; expiry is checked again before delayed results can notify, and the manager explains how to renew an alert.
 - **Sharing:** automatic cross-device cloud sync via personal account (including Paper Trading &amp; Challenge) or secret key, community script library (public or invite-only), pop-out windows linked by colour group, bookmarkable symbol URLs and an installable PWA (desktop, Android &amp; iPhone/iPad Safari).
 
-Known limits: Hyperliquid keeps only the latest 5,000 candles per interval, and tick-bar history is built from the live stream because only Binance offers trade backfill; Yahoo markets stream no trades, so depth, time & sales and footprints exist on Binance and Hyperliquid only; tick, range and Renko axes count bars rather than time; the server alert loop polls every 15 s and evaluates Binance, Hyperliquid and Yahoo markets (Yahoo data is delayed); Yahoo intraday history is limited by the provider; push notifications need HTTPS or localhost; sync, the script library and server alerts work through this server only.
+Known limits: Hyperliquid keeps only the latest 5,000 candles per interval, and tick-bar history is built from the live stream because only Binance offers trade backfill; traditional equity feeds (Alpaca / Twelve Data BYOK) stream no full exchange order book depth or footprints, so DOM, time &amp; sales and footprints exist on Binance and Hyperliquid (and Alpaca IEX trades); tick, range and Renko axes count bars rather than time; the server alert loop polls every 15 s and evaluates Binance &amp; Hyperliquid markets; push notifications need HTTPS or localhost; sync, the script library and server alerts work through this server only.
 
 ## Core capabilities
 
@@ -175,9 +196,9 @@ Chart snapshots open a frozen preview before PNG download, with active-chart or 
 - Named layout snapshots and indicator templates, persisted locally and included in validated workspace backup files. Default state can be exported before any LocalStorage keys exist.
 - Actual Vela Bar Replay: historical start/seek, single stepping, play/pause, five speeds and exit to live mode. Study recomputation uses Vela's native replay pipeline; replay does not synthesize historical order flow or trigger Pine live signals.
 - Searchable access to the installed Vela drawing catalog, PNG chart snapshots and OHLCV CSV exports from the active chart.
-- A functional Pine strategy tester in a dedicated worker: Binance, Hyperliquid and Yahoo historical adapters; provider currencies, contract point values and explicit tick/quantity overrides; custom time intervals; configurable capital, size, margin, pyramiding, slippage and commissions; frozen history; equity/drawdown curves, analytics, report comparison, trade/chart links and CSV/JSON exports. Provider history caps, estimated rules, missing funding and session-close precision are disclosed. See [strategy tester semantics](docs/strategy-tester.md).
+- A functional Pine strategy tester in a dedicated worker: Binance, Hyperliquid and BYOK equity historical adapters; provider currencies, contract point values and explicit tick/quantity overrides; custom time intervals; configurable capital, size, margin, pyramiding, slippage and commissions; frozen history; equity/drawdown curves, analytics, report comparison, trade/chart links and CSV/JSON exports. Provider history caps, estimated rules, missing funding and session-close precision are disclosed. See [strategy tester semantics](docs/strategy-tester.md).
 - Native responsive Vela canvas, pan/zoom, crosshair readouts and a Zustand crosshair synchronization channel.
-- Twenty chart types, from candles and Heikin Ashi to Renko, Kagi, Point & Figure, Bid × Ask footprint and TPO (see the list above).
+- Twenty chart types, from candles and Heikin Ashi to Renko, Kagi, Point &amp; Figure, Bid × Ask footprint and TPO (see the list above).
 - All studies exposed by the installed Vela native catalog, with multiple instances where supported, persistent inputs, source selection, visibility, colors and line widths. Ichimoku runs through PineTS.
 - An actual PineTS Web Worker, Pine v5/v6 editor, file import/export, user library registration through the official `importResolver`, runtime diagnostics and separately saved Pine alert subscriptions.
 - Original, executable example scripts for structure/BOS, previous-candle order-block zones, FVGs, liquidity sweeps, k-NN momentum, Ichimoku and an EMA crossover.
@@ -201,7 +222,7 @@ The native visible/fixed-range volume profiles distribute OHLCV volume and are e
 
 Simulation is synthetic, uses seed prices, and is marked per chart, in quote details, the footer and alert logs. Select the data mode in Main menu. Auto mode allows an initial connection grace period and never invents trades for an idle symbol while the exchange socket is healthy. Its synthetic high/low/change/volume statistics describe the simulated session. Historical real and simulated series are reset when their source changes, and alerts seed a new comparison sequence at that boundary. The service can display collected real candles if streaming works while historical REST is unavailable. An unavailable secondary series requested by a live script stays empty instead of silently becoming synthetic. No synthetic order book is presented as exchange depth.
 
-Browser alerts run only while the tab is open. Server-side alerts (Binance, Hyperliquid and Yahoo markets) keep running while the server process runs, but this is a single local process, not a hosted, redundant notification service. Sound requires a user gesture, and operating-system notifications require the browser’s permission. Logs retain the most recent 200 triggers. Collected trades are session-only; workspace preferences, drawings, libraries, watchlists and alerts persist in LocalStorage.
+Browser alerts run only while the tab is open. Server-side alerts (Binance and Hyperliquid markets) keep running while the server process runs, but this is a single local process, not a hosted, redundant notification service. Sound requires a user gesture, and operating-system notifications require the browser’s permission. Logs retain the most recent 200 triggers. Collected trades are session-only; workspace preferences, drawings, libraries, watchlists and alerts persist in LocalStorage.
 
 ## Pine compatibility and study provenance
 
@@ -214,25 +235,24 @@ The k-NN example uses RSI distance to classify historical next-bar outcomes; the
 | Path                                                   | Responsibility                                                                              |
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
 | `types/trading.ts`                                     | Complete shared market, watchlist, study, orderflow and alert contracts                     |
-| `stores/`                                              | Persisted chart/workspace, watchlist and alert state                                        |
+| `stores/`                                              | Persisted chart/workspace, watchlist, alert and opt-in BYOK stores (`Alpaca`, `Twelve Data`) |
 | `types/workspace.ts`, `stores/useWorkspaceStore.ts`    | Multi-chart configuration, synchronization, named templates, appearance and replay commands |
 | `components/ChartGrid.tsx`, `components/ReplayBar.tsx` | Independent Vela instances and real native replay controls                                  |
 | `lib/chart/`                                           | Shared theme and per-canvas market context                                                  |
 | `lib/indicators/engineOptions.ts`                      | Identical Pine import/footprint adapters for every chart                                    |
-| `lib/market/`                                          | Feed lifecycle, aggregation and simulation                                                  |
+| `lib/market/`                                          | Feed lifecycle, aggregation, BYOK header forwarding and simulation                          |
 | `app/api/market/route.ts`                              | Allowlisted public exchange REST proxy                                                      |
 | `lib/alerts/`                                          | Pure condition evaluator and browser notification/audio adapters                            |
 | `lib/orderflow/`                                       | Classified-trade math and Vela native renderer plugins                                      |
 | `lib/indicators/`                                      | Native study definitions and complete Pine sources                                          |
 | `hooks/useVelaChart.ts`                                | Chart lifecycle, engine registration, studies, drawing persistence and scale interaction    |
 | `hooks/useMarketData.ts`                               | Shared subscription orchestration and alert pipeline                                        |
-| `components/`                                          | Application shell, watchlists, search, alerts, settings and Pine editor                     |
+| `components/`                                          | Application shell, BYOK wizard, watchlists, search, alerts, settings and Pine editor        |
 | `lib/workspace.ts`                                     | Workspace backup validation before writing persistent state                                 |
 | `lib/ta/`, `lib/patterns/`, `lib/screener/`            | Pure indicator, pattern and screener logic shared by the browser, workers and server        |
-| `lib/market/`, `lib/chart/`                            | Intervals, aggregation, Yahoo and Binance loading; chart styles, transforms, overlays       |
 | `lib/trading/`, `lib/portfolio.ts`                     | Paper broker (orders, brackets, path-walking fills) and portfolio maths                     |
-| `lib/server/`, `instrumentation-node.ts`               | Durable JSON storage, accounts &amp; recovery, Challenge engine, alerts, push, sync &amp; scripts |
-| `app/api/`                                             | Market, Yahoo, feeds, screener, alerts, push, sync, accounts, Challenge, feedback &amp; library |
+| `lib/server/`, `instrumentation-node.ts`               | Official public API clients (Binance, Hyperliquid, Deribit, FRED, ECB, SEC EDGAR, Twelve Data, Alpaca), accounts, Challenge engine, alerts, push &amp; sync |
+| `app/api/`                                             | Market, Twelve Data, Alpaca, Options Chain, FX, Terminal Home, feeds, screener, alerts, push, sync, accounts, Challenge &amp; feedback |
 | `lib/windowScope.ts`, `hooks/useWindowLink.ts`         | Pop-out windows, per-window storage, colour-group linking                                   |
 
 ## Verification
@@ -243,12 +263,14 @@ pnpm test
 pnpm build
 ```
 
-Verification commands above run the current suite; exact dated counts and browser evidence are recorded in `artifacts/verification.md`. Coverage includes technical indicators, chart transforms, compare formulas, patterns, alert rules and server evaluation, webhooks, push, sync, the script library, paper trading, DOM, portfolios, screeners, feeds, drawings, strategy analytics, multi-market strategy currencies/multipliers and window linking. The actual PineTS runtime is exercised for bundled scripts, library imports, order fills and strategy reports. Passing this suite does not establish full TradingView/Premium equivalence; the parity audit keeps the remaining work explicit.
+Verification commands above run the current suite; exact dated counts and browser evidence are recorded in `artifacts/verification.md`. Coverage includes technical indicators, chart transforms, compare formulas, patterns, alert rules and server evaluation, webhooks, push, sync, BYOK persistence &amp; routing, the script library, paper trading, DOM, portfolios, screeners, feeds, drawings, strategy analytics, multi-market strategy currencies/multipliers and window linking. The actual PineTS runtime is exercised for bundled scripts, library imports, order fills and strategy reports.
 
-## Upstream and attribution
+## License, upstream &amp; attribution
 
-- [Vela source and documentation](https://github.com/luxalgo/vela) — Apache-2.0, attribution retained on every chart and in the footer. The upstream notice is included in `THIRD_PARTY_NOTICES.md`.
-- [Vela-PineTS](https://github.com/LuxAlgo/Vela-pinets) and [PineTS](https://github.com/LuxAlgo/PineTS) — AGPL-3.0.
-- [Binance spot market streams](https://developers.binance.com/docs/binance-spot-api-docs/web-socket-streams) and [public market-data endpoints](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints).
+- **License:** This project is free software licensed under the **[GNU Affero General Public License v3.0 (AGPL-3.0)](LICENSE)**.
+- **[Vela](https://github.com/luxalgo/vela)** — Apache-2.0, visible chart &amp; footer attribution retained. Full upstream notices in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+- **[Vela-PineTS](https://github.com/LuxAlgo/Vela-pinets)** and **[PineTS](https://github.com/LuxAlgo/PineTS)** — AGPL-3.0.
+- **Official Public Data APIs:** Binance, Hyperliquid, Bybit, Kraken, Deribit Public, FRED, European Central Bank via Frankfurter (`api.frankfurter.dev`), U.S. Treasury, SEC EDGAR, Polymarket, Digitraffic Marine AIS (CC BY 4.0) &amp; Open-Meteo (CC BY 4.0).
+- **BYOK Market Data Providers:** Alpaca Markets &amp; Twelve Data (via user-supplied API keys).
 
-This application provides the implemented charting workspace; it does not reproduce TradingView’s proprietary infrastructure, brokerage integrations or private script catalog.
+This application provides an independent open-source charting &amp; research workspace; it is not affiliated with TradingView and does not provide investment advice.
