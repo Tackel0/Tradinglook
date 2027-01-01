@@ -1,5 +1,71 @@
 # KI_HANDOFF.md — AffenTerminal Architecture & Continuity Guide
 
+## Agent Handoff — Projektübergabe & aktueller Stand (2027-01-01)
+
+### Live-Status & Infrastruktur
+- **Repository & Branch:** `Tackel0/Tradinglook` (`https://github.com/Tackel0/Tradinglook.git`, vormals `Tackel0/affentrader`), Branch `main`, sauberer Stand bei Code-Commit `9044622`.
+- **CI / CD (GitHub Actions):** `.github/workflows/deploy-azure.yml` komplett grün (**4/4 Jobs**, Run [`53186742732`](https://github.com/Tackel0/Tradinglook/actions/runs/53186742732)):
+  1. `Typecheck, Test, Build & Stage` ✓
+  2. `Headless Chrome Terminal E2E` ✓
+  3. `Mobile & Desktop Viewport Audit` ✓
+  4. `Deploy to Azure Container Apps & Smoke Verify` ✓
+- **Azure Container App (Produktion):** App `affenterminal` in Resource Group `affentrader-rg` (Region `germanywestcentral`, Custom Domain `tradinglook.de`).
+- **Lizenz:** GNU AGPL-3.0 (`LICENSE` im Repo-Root, inkl. aktualisierter `THIRD_PARTY_NOTICES.md`).
+
+### Umgesetzte Änderungen seit dem letzten Handoff (`3648eab` → `9044622`)
+
+- **100 % rechtssichere Datenquellen & geführter 2-Provider-BYOK-Wizard (`3346d34`, `1af05ca`):**
+  - **Vollständige Entfernung aller unlizenzierten / inoffiziellen Scraper & Fremd-CDNs:** `yahoo-finance2` aus `package.json` entfernt; Yahoo Finance Chart/Quote/Search/Options Scraping, TradingView Scanner & Logo CDN, Finviz, OpenInsider und `api.nasdaq.com` vollständig abgeschaltet/entfernt (`lib/server/yahoo.ts`, `lib/server/publicEquitySources.ts`, `lib/server/optionsFlow.ts`).
+  - **Kostenlos ohne API-Key (100 % öffentliche offizielle APIs):** Binance, Hyperliquid (inkl. Builder-DEX tokenisierte US-Aktien-Perps), Bybit, Kraken, Deribit (Krypto-Options-Walls/GEX), EZB, FRED, SEC EDGAR, CFTC COT, Digitraffic AIS & OpenSky.
+  - **Geführter 2-Tab-BYOK-Assistent (`components/MarketConnections.tsx`):** Idiotensichere Schritt-für-Schritt-Anleitung mit direkten Links zur kostenlosen Registrierung & API-Key-Seite:
+    - **Alpaca (US-Aktien & ETFs, IEX Echtzeit):** `stores/useAlpacaStore.ts` (opt-in Browser-Persistenz via `remember`, sonst nur im RAM), authentifiziert über `X-Alpaca-Key` / `X-Alpaca-Secret`, inkl. Hinweis auf **Generate / Regenerate** für den einmalig angezeigten Secret Key.
+    - **Twelve Data (Globale Aktien/Xetra, ETFs, Indizes, FX):** `stores/useTwelveDataStore.ts`, `lib/server/twelvedata.ts`, `app/api/twelvedata/route.ts`, authentifiziert über `X-TwelveData-Api-Key` (Validierung via `/api_usage`, automatische Symbol-Normalisierung z. B. `SAP.DE` → `SAP` / `XETR`, `EURUSD=X` → `EUR/USD`, `^GSPC` → `SPX`).
+  - **BYOK-Header-Durchreichung:** `/api/yahoo`, `/api/terminal-noise`, `/api/terminal-capm` u. a. nehmen `x-twelvedata-api-key`, `x-alpaca-key`, `x-alpaca-secret` entgegen und leiten sie an `EquityByokContext` in `lib/server/yahoo.ts` weiter.
+  - **Rechtstexte aktualisiert (`lib/server/legal.ts`):** `/impressum`, `/datenschutz` und `/risikohinweis` dokumentieren die legalen Datenquellen, BYOK-Header-Verarbeitung ohne serverseitige Key-Speicherung und enthalten keinerlei Yahoo-Finance-Verweise mehr (`tests/legal-pages.test.ts`).
+
+- **Symbolsuche: Verbundene API-Echtzeitkurse immer ganz oben & „Yahoo Finance“ komplett aus der UI entfernt (`3fa82f9`, `9044622`):**
+  - **Ranking-Priorität (`lib/market/symbolSearch.ts` → `rankedSearchRows`):** Sobald ein Nutzer **Alpaca** und/oder **Twelve Data** verbunden hat, stehen die echten API-Echtzeitkurse im Standard-Ranking (`isDefaultOrder`) innerhalb der jeweiligen Match-Stufe **immer ganz oben** (vor tokenisierten Aktien auf Hyperliquid/Binance/Bybit/Kraken).
+  - **Live-Kurse direkt in den Suchergebnissen (`lib/server/yahoo.ts` + `components/SymbolSearch.tsx`):**
+    - `fetchAlpacaByokQuotes()` in `lib/server/yahoo.ts` ruft bei verbundenem Alpaca-Key offizielle **Alpaca IEX Snapshots** (`https://data.alpaca.markets/v2/stocks/snapshots?feed=iex`) ab; nicht-US-Ticker fallen sauber auf Twelve Data zurück.
+    - `SymbolSearchModal` lädt für die oberen API-Treffer automatisch Live-Preise via `yahooQuotes()` und zeigt auch nicht vorab gelistete US-Ticker (z. B. `PLTR`, `RKLB`, `HIMS`) bei aktivem Alpaca-Key direkt als `IEX · Alpaca · Live` auf Platz 1 an.
+    - Sofortige `Enter`-Auswahl ohne Warten auf Krypto-Turnover, wenn der Top-Treffer ein verbundener API-Provider ist.
+    - Unterstützt neue Suchpräfixe `twelvedata:`, `td:` und `iex:` neben den bestehenden Börsenpräfixen.
+  - **Börsen-Umschalter & Command Palette (`components/SymbolVenueSwitcher.tsx`, `components/CommandPalette.tsx`):** Zeigen ebenfalls verbundene API-Quellen mit Live-Kursen ganz oben an.
+  - **0× „Yahoo Finance“ in der gesamten UI:** Alle sichtbaren Texte, Filter-Chips (`Twelve Data`, Badge `API-Key` statt `Delayed`), Tooltips, CSV/JSON-Export-Labels und API-Fehlermeldungen bereinigt (`components/SymbolSearch.tsx`, `components/SymbolVenueSwitcher.tsx`, `lib/symbols.ts`, `lib/chart/chartDataCsv.ts`, `lib/strategy/data.ts`, `lib/server/opportunities.ts`, `components/Watchlist.tsx`, `components/ScreenerPanel.tsx`, `components/StockBaseScanner.tsx`, `components/ResearchTerminal.tsx`, `components/FundamentalsPanel.tsx`, `components/TerminalMarkets.tsx`, `components/WorkspaceMenus.tsx`, `components/StrategyTester.tsx`, `components/TradeArchive.tsx`, `components/Indicators.tsx`, `components/NoiseMeterPanel.tsx`, `app/api/terminal-{compare,capm,fundamentals}/route.ts`).
+  - **Wichtige Rückwärtskompatibilität:** Interne Provider-ID `"yahoo"`, Symbolpräfix `"YF:"` und Endpoint `/api/yahoo` wurden bewusst **beibehalten**, damit gespeicherte Watchlists, Zeichnungen, Alarme, URL-Bookmarks und `localStorage`-Suchpräferenzen von Bestandskunden nicht brechen.
+  - **Neue Regressionstests:** `tests/symbol-search-rendering.test.tsx` (Alpaca #1 + Live-Preis, Twelve Data #1 + Live-Preis, 0× „Yahoo Finance“), `tests/twelvedata-byok.test.tsx` (Alpaca IEX Snapshots, Twelve Data Normalization/Validation, opt-in BYOK-Persistenz, geführter Wizard), `scripts/verify-mobile-viewports.mjs` auf `"Twelve Data"`-Chip aktualisiert.
+
+- **Vela 0.11.12 / Vela-PineTS 0.3.10, Live Footprint Candle Order Flow & Ko-fi (`91b11ce`, `79afd82`, `7b13e5c`, `fa6605b`, `3605933`):**
+  - Upgrade auf `@vela-chart/core` `0.11.12` und `vela-pinets` `0.3.10` inkl. Fix für Lazy-Canvas-`hasContent`-Hooks und ruhigem Beenden von Pine-Workern bei absichtlichem Terminate.
+  - Neuer Order-Flow-Indikator **„Live Footprint Candle“** unter *Indikatoren → Order Flow*, dauerhaft mit allen anderen Kerzentypen sichtbar.
+  - **Buy Me a Coffee** vollständig entfernt und durch **Ko-fi** (`https://ko-fi.com/F8P32D63KK`) + **PayPal Business** ersetzt.
+
+- **Paper-/Challenge-Execution, Chart-Lifecycles & README (`4e5a8a7`, `9280cab`, `d3740b5`):**
+  - Account-Form-Retries, Symbol-Routing, Paper-/Challenge-Execution, Trading-Statistiken und Chart-Lifecycles gehärtet.
+  - `README.md` vollständig auf den neuen Stand gebracht (legale Datenquellen-Tabelle, 30-Sekunden-BYOK-Anleitung, 109 Studien, `Tackel0/Tradinglook`-Links, AGPL-3.0-Badge).
+
+### Wichtige Leitplanken & CI-Fallstricke für den übernehmenden Agenten (Stand 2027-01-01)
+1. **GitHub-Repo & Remote:** Remote `origin` zeigt auf `https://github.com/Tackel0/Tradinglook.git` (auch wenn das lokale Verzeichnis noch `affentrader` heißt).
+2. **Kein „Yahoo Finance“ in der UI wiedereinführen & Chip-Namen beachten:**
+   - `scripts/verify-mobile-viewports.mjs` klickt im Suchfilter gezielt auf den Chip `"Twelve Data"` (nicht mehr `"Yahoo Finance"`).
+   - Interne ID `"yahoo"` / Präfix `"YF:"` **nicht** umbenennen, sonst brechen bestehende User-Watchlists und Bookmarks.
+3. **Worker-Dateien vor Commit prüfen:** `pnpm typecheck` / Build-Skripte können `public/workers/fixed-profile.js` und `public/workers/session-profile.js` modifizieren — vor dem Commit mit `git checkout -- public/workers/fixed-profile.js public/workers/session-profile.js` sauber halten, sofern keine bewussten Worker-Änderungen vorliegen.
+4. **BYOK-Header bei neuen Aktien-Endpoints:** Jeder neue Server-Endpunkt, der `yahooChart` oder `yahooSpark` aufruft, muss `x-twelvedata-api-key`, `x-alpaca-key` und `x-alpaca-secret` aus dem Request lesen und als `EquityByokContext` übergeben.
+5. **Bestehende CI-/Smoke-Invariants:**
+   - `"Sync across devices"` in `components/WorkspaceMenus.tsx` beibehalten (`verify-mobile-viewports.mjs`).
+   - `Ko-fi`- und `PayPal`-Links in `components/ChartToolbarOverflow.tsx` beibehalten (`tests/mobile-pwa-ui.test.tsx`).
+   - `<address>`-Tag auf `/impressum` beibehalten (`deploy-azure.yml` Live-Smoke-Test).
+   - Server-Tests immer mit `vi.stubEnv("AFFENTRADER_DATA", tempDir)` isolieren.
+   - Niemals echte API-Keys, Secrets oder private Betreiberdaten ins Repo committen.
+
+### Offene / optionale nächste Schritte für die Übergabe
+1. **BYOK-UX-Feinschliff bei Rate-Limits / abgelaufenen Keys:** Wenn Twelve Data (8 Calls/Min im Free-Tier) oder Alpaca HTTP 401/429 liefert, direkt im Chart-Banner / Such-Footnote einen klaren 1-Klick-Button zu `MarketConnections` anzeigen.
+2. **Google OAuth & Reddit OAuth 2.0 aktivieren:** Code ist fertig, es fehlen nur die Azure-/GitHub-Secrets (`AFFENTRADER_GOOGLE_CLIENT_ID/SECRET`, `AFFENTRADER_REDDIT_CLIENT_ID/SECRET`).
+3. **Feedback-Formular `Reply-To`:** Optional die E-Mail eingeloggter Nutzer im Feedback-Modal vorausfüllen, damit Rückmeldungen beantwortet werden können.
+4. **Produktions-E2E-Check mit echtem Alpaca- & Twelve-Data-Key auf `tradinglook.de`:** Suche (`NVDA`, `SAP`, `SPY`, `HIMS`), Live-Kurse in Suche & Watchlist, Chart-Wechsel `IEX:` / `YF:` und Persistenz nach Reload einmal live mit echten Keys durchklicken.
+
+---
+
 ## Agent Handoff — Projektübergabe & aktueller Stand (2026-12-27)
 
 ### Live-Status & Infrastruktur
