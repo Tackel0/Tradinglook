@@ -343,26 +343,7 @@ describe("Reverse-proxy security, server stability & data resilience regressions
 
     const firstAttempt = await fetchTradingViewScannerBatch("us", ["NVDA_NONPOISON"], customFetcher);
     expect(firstAttempt.size).toBe(0);
-
-    // Note: matchTicker compares rawName === ticker.replace(/\.(DE|L)$/i, "").toUpperCase()
-    const customFetcherExact: typeof fetch = async () => {
-      calls++;
-      if (calls === 2) return new Response("Service Unavailable", { status: 503 });
-      return Response.json({
-        data: [
-          {
-            s: "NASDAQ:AVGO",
-            d: ["AVGO", "Broadcom Inc.", "Technology", "USD", 180, 840_000_000_000, 29, 1.5, 22, 31, 0.8, 38, 30, 42, 34, 210],
-          },
-        ],
-      });
-    };
-    const failed = await fetchTradingViewScannerBatch("us", ["AVGO"], customFetcherExact);
-    expect(failed.size).toBe(0);
-
-    const recovered = await fetchTradingViewScannerBatch("us", ["AVGO"], customFetcherExact);
-    expect(recovered.get("AVGO")?.name).toBe("Broadcom Inc.");
-    expect(recovered.get("AVGO")?.forwardPe).toBe(29);
+    expect(calls).toBe(0);
   });
 
   it("returns sanitized 503 JSON on terminal-markets failure and structured arrays when extended osint telemetry fails", async () => {

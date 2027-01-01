@@ -324,14 +324,13 @@ describe("Platform Audit Improvements (UX, Performance, A11y, Caching)", () => {
       expect(map.size).toBe(5);
       expect([...map.keys()]).toEqual(["k5", "k6", "k7", "k8", "k9"]);
 
-      // Verify fetchEarnings bounds feed cache at 150 entries
+      // Verify fetchEarnings makes zero network calls (unofficial Nasdaq scraping removed)
       clearFeedCache();
       const mockFetch = vi.fn(async () => new Response(JSON.stringify({ data: { rows: [] } }), { status: 200 }));
-      for (let i = 0; i < 160; i++) {
-        const d = new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10);
-        await fetchEarnings(d, mockFetch as unknown as typeof fetch);
-      }
-      expect(feedCacheSize()).toBe(150);
+      const earnings = await fetchEarnings("2025-01-01", mockFetch as unknown as typeof fetch);
+      expect(earnings).toEqual([]);
+      expect(mockFetch).not.toHaveBeenCalled();
+      expect(feedCacheSize()).toBe(0);
     });
   });
 });

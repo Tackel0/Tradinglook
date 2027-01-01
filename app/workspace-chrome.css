@@ -9986,3 +9986,200 @@ body:has(.trading-app) {
 .challenge-oauth-row {
   margin: 8px 0 4px;
 }
+
+/* ── BYOK Guided Market Data Connections Modal ─────────────────────────── */
+.byok-modal {
+  max-width: 560px;
+}
+.byok-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.byok-legal-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(16, 185, 129, 0.28);
+  background: rgba(16, 185, 129, 0.08);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text);
+}
+.byok-legal-banner > svg {
+  flex: none;
+  margin-top: 2px;
+  color: #10b981;
+}
+.byok-legal-banner strong {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 12.5px;
+}
+.byok-legal-banner span strong {
+  display: inline;
+  margin: 0;
+  font-size: inherit;
+}
+.byok-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.byok-tab {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  min-height: 46px;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+.byok-tab.active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface2));
+}
+.byok-tab strong {
+  display: block;
+  font-size: 13px;
+  line-height: 1.2;
+}
+.byok-tab small {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+}
+.byok-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--muted) 55%, transparent);
+  flex: none;
+}
+.byok-dot.ok {
+  background: #10b981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
+}
+.byok-guide {
+  padding: 11px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface2) 72%, var(--surface));
+}
+.byok-guide-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 8px;
+}
+.byok-steps {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.byok-steps li {
+  display: list-item;
+}
+.byok-steps strong {
+  color: var(--text);
+}
+.byok-ext-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 5px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  min-height: 30px;
+}
+.byok-ext-link:hover {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.byok-status-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 12.5px;
+}
+.byok-ok-icon {
+  color: #10b981;
+  flex: none;
+}
+.byok-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.byok-remember {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: flex-start !important;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.35;
+  cursor: pointer;
+}
+.byok-remember input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  margin-top: 2px;
+  flex: none;
+}
+.byok-remember small {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+}
+.byok-quick-open {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.byok-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.byok-chip {
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.byok-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.chart-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 6px;
+}

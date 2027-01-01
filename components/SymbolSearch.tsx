@@ -819,24 +819,37 @@ function SymbolSearchModal({ target, sectionIndex }: { target: "chart" | "watchl
           <label>Data source
             <select aria-label="Equity data source" value={feed}
               onChange={event => { setEquityFeed(event.target.value as typeof equityFeed); setExchange("all"); }}>
-              <option value="yahoo" disabled={!yahooAvailable}>Yahoo Finance · delayed</option>
+              <option value="yahoo" disabled={!yahooAvailable}>Twelve Data · Global / Xetra (BYOK)</option>
               <option value="iex" disabled={!alpacaAvailable}>Alpaca · IEX only</option>
               {target === "chart" && <option value="sip" disabled={!alpacaAvailable}>Alpaca · delayed SIP history</option>}
             </select>
           </label>
-          {alpaca(market) ? <button type="button" className="button" onClick={() => { close(); useAlpacaStore.setState({ open: true }); }}>Alpaca connection…</button> :
-          <label>
-            Exchange
-            <select aria-label="Exchange" value={exchange} onChange={(e) => setExchange(e.target.value)}>
-              <option value="all">All exchanges</option>
-              {STOCK_EXCHANGES.map((ex) => (
-                <option key={ex.id} value={ex.id}>
-                  {ex.label} {ex.suffix ? `(${ex.suffix})` : ""}
-                </option>
-              ))}
-            </select>
-          </label>
-          }
+          {alpaca(market) ? (
+            <button type="button" className="button" onClick={() => { close(); useAlpacaStore.getState().openModal("alpaca"); }}>
+              Alpaca connection…
+            </button>
+          ) : (
+            <>
+              <label>
+                Exchange
+                <select aria-label="Exchange" value={exchange} onChange={(e) => setExchange(e.target.value)}>
+                  <option value="all">All exchanges</option>
+                  {STOCK_EXCHANGES.map((ex) => (
+                    <option key={ex.id} value={ex.id}>
+                      {ex.label} {ex.suffix ? `(${ex.suffix})` : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                className="button"
+                onClick={() => { close(); useAlpacaStore.getState().openModal("twelvedata"); }}
+              >
+                API-Keys…
+              </button>
+            </>
+          )}
         </div>
       ) : null}
       {market === "crypto" ? (
@@ -937,7 +950,7 @@ function SymbolSearchModal({ target, sectionIndex }: { target: "chart" | "watchl
             ? "Spot markets from Binance, Kraken and Bybit."
             : market === "perps"
               ? "Perpetual markets from Hyperliquid and Bybit. Equity perpetuals are separate from listed shares."
-              : noEquitySource ? null : alpaca(market) ? feed === "sip" ? "Consolidated US stock history with a 16-minute cutoff. Alpaca credentials are required." : "Real-time IEX trades and minute bars. Account key required in Market data connections. 30-symbol stream limit." : "Stocks, ETFs, indices and forex come from Yahoo Finance and are typically delayed 15 minutes for US exchanges."}
+              : noEquitySource ? null : alpaca(market) ? feed === "sip" ? "Consolidated US stock history with a 16-minute cutoff. Alpaca credentials are required." : "Real-time IEX trades and minute bars. Account key required in Market data connections. 30-symbol stream limit." : "Klassische Aktien, ETFs, Indizes & FX laufen rechtssicher über deinen eigenen kostenlosen Twelve Data oder Alpaca API-Key (BYOK). Tokenisierte US-Aktien auf Hyperliquid/Binance/Bybit funktionieren sofort ohne Key."}
         {needsBybit && bybitUnavailable && (venue === "bybit" || market === "perps" || dex === BYBIT_PERPS || !results.length) ? (
           <span role="status">
             {" "}Bybit data is temporarily unavailable.{" "}

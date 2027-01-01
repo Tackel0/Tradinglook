@@ -357,22 +357,11 @@ describe("Public Screener & Fundamental Server Integrations", () => {
     clearOpportunityScanCache();
   });
 
-  it("parses TradingView Public Scanner and SEC EDGAR Form 4 responses and merges them cleanly", async () => {
+  it("skips removed TradingView Scanner and parses official SEC EDGAR Form 4 responses cleanly", async () => {
+    const requestedUrls: string[] = [];
     const mockFetch = vi.fn(async (input: unknown) => {
       const url = String(input);
-      if (url.includes("scanner.tradingview.com")) {
-        return new Response(
-          JSON.stringify({
-            data: [
-              {
-                s: "NASDAQ:QCOM",
-                d: ["QCOM", "QUALCOMM Inc", "Electronic Technology", "USD", 170, 190e9, 15.1, 0.95, 11.2, 16.0, 0.3, 28.1, 24.0, 37.5, 12.1, 218],
-              },
-            ],
-          }),
-          { status: 200 },
-        );
-      }
+      requestedUrls.push(url);
       if (url.includes("data.sec.gov/submissions")) {
         return new Response(
           JSON.stringify({
@@ -390,14 +379,14 @@ describe("Public Screener & Fundamental Server Integrations", () => {
     }) as unknown as typeof fetch;
 
     const tvMap = await fetchTradingViewScannerBatch("us", ["QCOM"], mockFetch);
-    expect(tvMap.get("QCOM")?.forwardPe).toBe(15.1);
+    expect(tvMap.size).toBe(0);
+    expect(requestedUrls.some((u) => u.includes("tradingview.com"))).toBe(false);
 
     const sec = await fetchSecEdgarForm4Summary("QCOM", mockFetch, Date.UTC(2026, 2, 1));
     expect(sec?.count).toBe(2);
 
-    const snapshot = resolveFundamentalSnapshot("QCOM", 170, "USD", "QUALCOMM", tvMap.get("QCOM"), sec);
-    expect(snapshot.source).toBe("tradingview+sec+yahoo");
-    expect(snapshot.forwardPe).toBe(15.1);
+    const snapshot = resolveFundamentalSnapshot("QCOM", 170, "USD", "QUALCOMM", undefined, sec);
+    expect(snapshot.source).toBe("yahoo+sec");
     expect(snapshot.insiderBuys90d).toBeGreaterThanOrEqual(2);
   });
 

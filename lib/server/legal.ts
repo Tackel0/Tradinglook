@@ -94,9 +94,8 @@ function renderOperatorBlock(op: LegalOperatorInfo): string {
     op.country ? escapeHtml(op.country) : "",
   ].filter(Boolean);
   const identityHtml = identityLines.length ? `<p class="identity">${identityLines.join("<br>")}</p>` : "";
-  const addressHtml = addressLines.length
-    ? `<details class="addr"><summary>Anschrift anzeigen</summary><address>${addressLines.join("<br>")}</address></details>`
-    : "";
+  // Per § 5 Abs. 1 DDG the postal address is rendered directly visible without requiring an extra click.
+  const addressHtml = addressLines.length ? `<address>${addressLines.join("<br>")}</address>` : "";
   return `${identityHtml}${addressHtml}`;
 }
 
@@ -141,7 +140,7 @@ h1{font-size:clamp(22px,4vw,28px);margin:4px 0 12px;line-height:1.25}
 h2{font-size:16px;margin:22px 0 8px;color:#dbe7ff}
 p,li{color:#b4becd;margin:8px 0}
 ul{padding-left:20px;margin:8px 0}
-address{font-style:normal;color:#d6deea;line-height:1.65;margin:8px 0}
+address{font-style:normal;color:#d6deea;line-height:1.65;margin:6px 0 10px}
 a{color:#8fb8ff}
 a:focus-visible{outline:3px solid #98bcff;outline-offset:2px;border-radius:4px}
 code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;background:#0b0e14;border:1px solid #2b3342;padding:1px 5px;border-radius:5px;color:#dbe7ff}
@@ -151,21 +150,19 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;back
 .notice{border:1px solid #354157;background:#101520;border-radius:10px;padding:12px 14px;color:#c7d1e0}
 .muted{color:#8c97a8}
 .identity{color:#d6deea;line-height:1.55;margin:8px 0 4px}
-details.addr{margin:4px 0 8px}
 details.more{margin-top:20px;border-top:1px solid #262e3d;padding-top:12px}
-details.addr summary,details.more summary{cursor:pointer;color:#8c97a8;font-size:13px;list-style:none;display:inline-flex;align-items:center;gap:6px}
-details.addr summary::-webkit-details-marker,details.more summary::-webkit-details-marker{display:none}
-details.addr summary::before,details.more summary::before{content:"▸";font-size:11px;opacity:.75;transition:transform .15s}
-details.addr[open] summary::before,details.more[open] summary::before{transform:rotate(90deg)}
-details.addr summary:hover,details.more summary:hover{color:#c7d1e0}
-details.addr address{margin-top:8px}
+details.more summary{cursor:pointer;color:#8c97a8;font-size:13px;list-style:none;display:inline-flex;align-items:center;gap:6px}
+details.more summary::-webkit-details-marker{display:none}
+details.more summary::before{content:"▸";font-size:11px;opacity:.75;transition:transform .15s}
+details.more[open] summary::before{transform:rotate(90deg)}
+details.more summary:hover{color:#c7d1e0}
 details.more .more-body{margin-top:10px;font-size:13px;color:#8c97a8}
 details.more .more-body p{color:#8c97a8;margin:6px 0}
 .foot{margin-top:26px;padding-top:14px;border-top:1px solid #262e3d;display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;font-size:13px;color:#8c97a8}
 .foot a{color:#adcaff;text-decoration:none}
 .foot a:hover{text-decoration:underline}
 .meta-dot{opacity:.5}
-</style></head><body><main class="wrap"><header class="top"><a class="brand" href="/">AFFENTERMINAL</a><nav class="tabs" aria-label="Rechtliche Seiten">${nav}</nav></header>${bodyHtml}<footer class="foot"><a href="/">Zum Workspace</a><span class="meta-dot">·</span><a href="/login">Anmeldung</a>${deployment}</footer></main></body></html>`;
+</style></head><body><main class="wrap"><header class="top"><a class="brand" href="/">AFFENTERMINAL</a><nav class="tabs" aria-label="Rechtliche Seiten">${nav}</nav></header>${bodyHtml}<footer class="foot"><a href="/">Zum Workspace</a><span class="meta-dot">·</span><a href="/login">Anmeldung</a><span class="meta-dot">·</span><a href="https://github.com/Tackel0/Tradinglook" target="_blank" rel="noopener noreferrer">Quellcode (AGPL-3.0)</a>${deployment}</footer></main></body></html>`;
 }
 
 export function renderImpressumPage(env: Record<string, string | undefined> = process.env): string {
@@ -183,6 +180,8 @@ ${renderOperatorBlock(op)}
 <h2>Kontakt</h2>
 ${renderContactBlock(op)}
 ${vatLine}
+<h2>Open-Source-Lizenz &amp; Quellcode</h2>
+<p>AffenTerminal / Tradinglook ist freie Software unter der <strong>GNU AGPL v3.0</strong> (inkl. Vela-Charts unter Apache-2.0 sowie PineTS unter AGPL-3.0). Der vollständige Quellcode inklusive aller Modifikationen ist öffentlich verfügbar unter <a href="https://github.com/Tackel0/Tradinglook" target="_blank" rel="noopener noreferrer">github.com/Tackel0/Tradinglook</a>.</p>
 <details class="more">
   <summary>Weitere rechtliche Hinweise</summary>
   <div class="more-body">
@@ -214,7 +213,7 @@ export function renderRisikohinweisPage(env: Record<string, string | undefined> 
 <p>Vergangene Kursentwicklungen, historische Backtests, Strategie-Optimierungen, Paper-Trading-Simulationen, Signale und Rankings sind kein verlässlicher Indikator für zukünftige Wertentwicklungen. Simulationen berücksichtigen reale Marktfaktoren wie Slippage, Gebühren, Finanzierungssätze (Funding Rates), Teilausführungen oder Handelsunterbrechungen häufig nur vereinfacht.</p>
 
 <h2>4. Keine Gewähr für Marktdaten &amp; Berechnungen</h2>
-<p>Kurse, Orderbücher, Trades, Fundamentaldaten, Insider-/SEC-Meldungen, Makro-Daten und Heatmaps werden von externen Drittanbietern bezogen (u. a. Binance, Hyperliquid, Bybit, Kraken, Yahoo Finance, Alpaca, TradingView, SEC, Polymarket). Diese Daten können zeitverzögert, unvollständig, fehlerhaft, uneinheitlich oder vorübergehend nicht verfügbar sein. Dasselbe gilt für darauf aufbauende Berechnungen (z. B. prozentuale Veränderung seit US-Börsenclose, Volumenprofile, technische Indikatoren oder Alarme). Vor jeder realen Transaktion sind Kurse und Konditionen stets direkt beim eigenen Broker bzw. der jeweiligen Börse zu prüfen.</p>
+<p>Kurse, Orderbücher, Trades, Fundamentaldaten, SEC-Meldungen, Makro-Daten und Heatmaps werden ausschließlich über offizielle öffentliche Schnittstellen (u. a. Binance, Hyperliquid, Bybit, Kraken, Deribit Public, SEC EDGAR, FRED, EZB / Frankfurter, U.S. Treasury, Polymarket) sowie — für klassische Aktien, ETFs und US-Optionen — über deine optional selbst verbundenen API-Konten (BYOK: Alpaca Markets, Twelve Data) bezogen. Diese Daten können zeitverzögert, unvollständig, fehlerhaft, uneinheitlich oder vorübergehend nicht verfügbar sein. Vor jeder realen Transaktion sind Kurse und Konditionen stets direkt beim eigenen Broker bzw. der jeweiligen Börse zu prüfen.</p>
 
 <h2>5. Keine Verwahrung &amp; keine Orderausführung</h2>
 <p>AffenTerminal verwahrt weder Gelder noch Wertpapiere oder Kryptowerte und führt keine regulierten Orders im eigenen Namen aus. Etwaige Handels- oder Kontoverträge kommen ausschließlich mit den vom Nutzer selbst gewählten Drittanbietern zustande.</p>
@@ -242,14 +241,17 @@ ${renderContactBlock(op)}
 <ul>
   <li><strong>Nutzung ohne Konto:</strong> Deine Einstellungen bleiben rein lokal in deinem Browser gespeichert; es werden keine Kontodaten auf dem Server angelegt.</li>
   <li><strong>Persönliches Konto (optional):</strong> Wenn du ein Konto erstellst, verarbeiten wir deine E-Mail-Adresse, ein sicher gehashtes Passwort (scrypt) sowie deine gespeicherten Workspace-Einstellungen zur geräteübergreifenden Synchronisierung (Art. 6 Abs. 1 lit. b DSGVO).</li>
-  <li><strong>Anmeldung mit Google (optional):</strong> Sofern aktiviert und von dir ausdrücklich gewählt, erfolgt die Authentifizierung über Google OAuth (Google Ireland Limited / Google LLC). Dabei wird deine Google-Konto-ID und E-Mail-Adresse zur Konto-Zuordnung verarbeitet (Art. 6 Abs. 1 lit. b DSGVO).</li>
+  <li><strong>Anmeldung mit Google / Reddit (optional):</strong> Sofern aktiviert und von dir ausdrücklich gewählt, erfolgt die Authentifizierung über Google OAuth oder Reddit OAuth. Dabei werden die jeweilige Konto-ID und E-Mail bzw. der Benutzername zur Zuordnung verarbeitet (Art. 6 Abs. 1 lit. b DSGVO).</li>
+  <li><strong>E-Mail-Versand:</strong> Für Passwort-Zurücksetzungen und Feedback-Nachrichten nutzen wir transaktionalen E-Mail-Versand (Microsoft Azure Communication Services bzw. Resend, Art. 6 Abs. 1 lit. b / f DSGVO).</li>
 </ul>
 
-<h2>4. Lokale Speicherung im Browser</h2>
+<h2>4. Lokale Speicherung &amp; eigene API-Schlüssel (BYOK)</h2>
 <p>Einstellungen wie Chart-Layouts, Watchlists, Zeichenobjekte, Indikator-Vorlagen und optionale lokale Orderflow-Archive werden lokal in deinem Browser (<code>localStorage</code> / <code>IndexedDB</code>) gespeichert und verlassen dein Gerät nur, wenn du aktiv eine Konto-Synchronisierung oder einen Export nutzt.</p>
+<p>Wenn du optional eigene API-Schlüssel (<strong>Bring Your Own Key — Alpaca Markets oder Twelve Data</strong>) verbindest, bleiben diese standardmäßig ausschließlich im Arbeitsspeicher deiner Sitzung und werden nur dann lokal im Browser (<code>localStorage</code>) gespeichert, wenn du die entsprechende Option ausdrücklich aktivierst. Deine API-Schlüssel werden niemals auf unserem Server gespeichert, protokolliert oder in Workspace-Backups/Cloud-Syncs aufgenommen; sie werden lediglich pro Anfrage per HTTPS-Header an den von dir gewählten offiziellen Marktdaten-Anbieter durchgeleitet (Art. 6 Abs. 1 lit. b DSGVO).</p>
 
-<h2>5. Abruf externer Marktdaten</h2>
-<p>Zur Anzeige von Live-Kursen, Charts, Heatmaps und Finanzkennzahlen baut dein Browser direkte Verbindungen (HTTPS / WebSocket) zu externen Marktdaten-Anbietern auf (u. a. Binance, Hyperliquid, Bybit, Kraken, Alpaca). Dabei wird technisch bedingt deine IP-Adresse an den jeweiligen Anbieter übermittelt. Weitere Marktdaten (z. B. Yahoo Finance, TradingView-Heatmap, SEC, Polymarket) werden über den Anwendungsserver abgerufen. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b und lit. f DSGVO zur Bereitstellung der angeforderten Marktdaten-Funktionen.</p>
+<h2>5. Abruf externer Marktdaten &amp; freiwillige Unterstützungs-Links</h2>
+<p>Zur Anzeige von Live-Kursen, Charts, Heatmaps und Finanzkennzahlen baut dein Browser direkte Verbindungen (HTTPS / WebSocket) zu offiziellen öffentlichen Marktdaten-Anbietern auf (u. a. Binance, Hyperliquid, Bybit, Kraken, Alpaca). Dabei wird technisch bedingt deine IP-Adresse an den jeweiligen Anbieter übermittelt. Weitere offizielle öffentliche Daten (z. B. SEC EDGAR, FRED, EZB / Frankfurter, U.S. Treasury, Deribit Public, Polymarket, Digitraffic Marine AIS, Open-Meteo) sowie Anfragen mit deinen eigenen BYOK-Schlüsseln (Alpaca, Twelve Data) werden über den Anwendungsserver abgerufen (Art. 6 Abs. 1 lit. b und lit. f DSGVO).</p>
+<p>Optionale Links zur freiwilligen Unterstützung des Projekts (<strong>Ko-fi</strong>, <strong>PayPal</strong>) sind reine externe Links — es werden keine externen Skripte geladen und erst beim aktiven Klick Daten an den jeweiligen Zahlungsdienstleister übermittelt.</p>
 
 <h2>6. Push-Benachrichtigungen (optional)</h2>
 <p>Wenn du Hintergrund-Benachrichtigungen für Preisalarme aktivierst, wird das von deinem Browser erzeugte Web-Push-Abonnement (Endpoint und kryptografische Schlüssel) gespeichert, um ausgelöste Alarme zuzustellen (Art. 6 Abs. 1 lit. a DSGVO). Du kannst die Einwilligung jederzeit im Hauptmenü oder in den Browsereinstellungen widerrufen.</p>

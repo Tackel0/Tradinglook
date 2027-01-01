@@ -1,6 +1,6 @@
 import { isYahooTicker } from "@/lib/symbolId";
 import { logError } from "@/lib/server/logger";
-import { yahooChart } from "@/lib/server/yahoo";
+import { ByokRequiredError, yahooChart, type EquityByokContext } from "@/lib/server/yahoo";
 import { adjustForDividends } from "@/lib/market/yahoo";
 import { completedStockDays, STOCK_BASE_MARKETS } from "@/lib/screener/stockBase";
 import { terminalCapm } from "@/lib/terminal/capm";
@@ -12,6 +12,11 @@ export async function GET(request: Request) {
   const q = new URL(request.url).searchParams, ticker = q.get("ticker")?.trim().toUpperCase() ?? "";
   const market = STOCK_BASE_MARKETS.find(m => m.id === (q.get("market") ?? "us")), rf = Number(q.get("rf") ?? 0);
   if (!isYahooTicker(ticker) || !market || !Number.isFinite(rf) || rf < -20 || rf > 50) return Response.json({ error: "Enter a Yahoo ticker, a supported benchmark and a rate from −20% to 50%." }, { status: 400 });
+  const byok: EquityByokContext = {
+    twelveDataKey: request.headers.get("x-twelvedata-api-key")?.trim() || undefined,
+    alpacaKey: request.headers.get("x-alpaca-key")?.trim() || undefined,
+    alpacaSecret: request.headers.get("x-alpaca-secret")?.trim() || undefined,
+  };
   try {
     const now = Date.now(), period2 = Math.floor(now / 60_000) * 60;
     const deadline = request.signal
@@ -19,7 +24,7 @@ export async function GET(request: Request) {
       : AbortSignal.timeout(22_000);
     const fetcher: typeof fetch = (input, init) => fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([deadline, init.signal]) : deadline });
     const load = async (symbol: string) => {
-      const data = await yahooChart({ ticker: symbol, interval: "1d", period1: period2 - 365 * 86400, period2, extended: false }, fetcher);
+      const data = await yahooChart({ ticker: symbol, interval: "1d", period1: period2 - 365 * 86400, period2, extended: false }, fetcher, byok);
       if (!data.meta.timezone || data.meta.timezone === "UTC") throw new Error("Exchange timezone unavailable.");
       return { data, bars: completedStockDays(adjustForDividends(data.bars, data.adjClose), data.meta.timezone, now) };
     };
@@ -32,7 +37,10 @@ export async function GET(request: Request) {
       { headers: { "Cache-Control": "private, max-age=60" } },
     );
   } catch (error) {
+    if (error instanceof ByokRequiredError) {
+      return Response.json({ error: error.message, byokRequired: true }, { status: 401 });
+    }
     logError("api.terminalCapm.error", error, { ticker });
-    return Response.json({ error: "Yahoo Finance daily history is unavailable for this analysis." }, { status: 503 });
+    return Response.json({ error: "Daily equity history is unavailable for this analysis." }, { status: 503 });
   }
 }

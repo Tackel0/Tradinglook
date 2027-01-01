@@ -143,16 +143,11 @@ describe("Black-Scholes Pricing & Implied Volatility Solver", () => {
     }
   });
 
-  it("recovers real implied volatility in the free Nasdaq fallback instead of hardcoding 30%", async () => {
+  it("recovers real implied volatility in official Alpaca BYOK options snapshots instead of hardcoding 30%", async () => {
     clearOptionsChainCache();
     const spot = 200;
-    const expDate = new Date(Date.now() + 30 * 86_400_000);
-    const expLabel = expDate.toLocaleDateString("en-US", {
-      month: "long",
-      day: "2-digit",
-      year: "numeric",
-      timeZone: "UTC",
-    });
+    const expIso = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+    const occDate = expIso.replace(/-/g, "").slice(2);
     const t = 30 / 365;
     const targetIv = 0.48;
     const callMid = blackScholesPrice({ spot, strike: 200, timeYears: t, iv: targetIv, type: "call" });
@@ -160,31 +155,25 @@ describe("Black-Scholes Pricing & Implied Volatility Solver", () => {
 
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.includes("query1.finance.yahoo.com") || url.includes("query2.finance.yahoo.com")) {
-        return new Response("Unauthorized", { status: 401 });
+      expect(url).not.toContain("yahoo.com");
+      expect(url).not.toContain("nasdaq.com");
+      if (url.includes("data.alpaca.markets/v2/stocks/NVDA/trades/latest")) {
+        return new Response(JSON.stringify({ trade: { p: spot } }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
       }
-      if (url.includes("api.nasdaq.com/api/quote/NVDA/option-chain")) {
+      if (url.includes("data.alpaca.markets/v1beta1/options/snapshots/NVDA")) {
         return new Response(
           JSON.stringify({
-            data: {
-              lastTrade: `LAST TRADE: $${spot.toFixed(2)}`,
-              table: {
-                rows: [
-                  { expirygroup: expLabel },
-                  {
-                    strike: "200.00",
-                    c_Bid: (callMid * 0.99).toFixed(2),
-                    c_Ask: (callMid * 1.01).toFixed(2),
-                    c_Last: callMid.toFixed(2),
-                    c_Volume: "1,250",
-                    c_Openinterest: "12,400",
-                    p_Bid: (putMid * 0.99).toFixed(2),
-                    p_Ask: (putMid * 1.01).toFixed(2),
-                    p_Last: putMid.toFixed(2),
-                    p_Volume: "980",
-                    p_Openinterest: "9,800",
-                  },
-                ],
+            snapshots: {
+              [`NVDA${occDate}C00200000`]: {
+                latestQuote: { bp: callMid * 0.99, ap: callMid * 1.01, bs: 500, as: 700 },
+                latestTrade: { p: callMid, s: 120 },
+              },
+              [`NVDA${occDate}P00200000`]: {
+                latestQuote: { bp: putMid * 0.99, ap: putMid * 1.01, bs: 450, as: 550 },
+                latestTrade: { p: putMid, s: 90 },
               },
             },
           }),
@@ -194,16 +183,17 @@ describe("Black-Scholes Pricing & Implied Volatility Solver", () => {
       return new Response("Not Found", { status: 404 });
     });
 
-    vi.stubGlobal("fetch", fetchMock);
-    try {
-      const result = await optionsChainRequest("NVDA", "nearest");
-      expect(result.source).toContain("Nasdaq");
-      expect(result.atmIv).not.toBeNull();
-      // Should invert close to 0.48 — definitely NOT the old hardcoded 0.30!
-      expect(Math.abs((result.atmIv ?? 0) - targetIv)).toBeLessThan(0.03);
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    // Without Alpaca BYOK key, US equity options must reject with 401 (zero unlicensed fallback)
+    await expect(optionsChainRequest("NVDA", "nearest", undefined, fetchMock)).rejects.toThrow(/Alpaca/i);
+
+    const result = await optionsChainRequest("NVDA", "nearest", undefined, fetchMock, Date.now(), {
+      alpacaKey: "PKTEST1234567890",
+      alpacaSecret: "SECRET1234567890",
+    });
+    expect(result.source).toContain("Alpaca");
+    expect(result.atmIv).not.toBeNull();
+    // Should invert close to 0.48 — definitely NOT the old hardcoded 0.30!
+    expect(Math.abs((result.atmIv ?? 0) - targetIv)).toBeLessThan(0.03);
   });
 });
 

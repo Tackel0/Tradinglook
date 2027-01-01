@@ -3,6 +3,7 @@ import { handleWorkspaceKeydown } from "@/lib/chart/workspaceShortcuts";
 import { MarketConnections } from "./MarketConnections";
 import { useTradeArchiveStore } from "@/stores/useTradeArchiveStore";
 import { useAlpacaStore } from "@/stores/useAlpacaStore";
+import { useTwelveDataStore } from "@/stores/useTwelveDataStore";
 import {NativeChartDialogs} from "./NativeChartDialogs";
 import {OrderPresetSync} from "./OrderPresets";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -219,6 +220,10 @@ function Workspace({ deployment, initialSidebar, toolbarNotice }: WorkspaceProps
   const recordingFailed = useTradeArchiveStore(state => Boolean(state.status.error));
   const iexStatus = useAlpacaStore(s => s.status);
   const alpacaEnabled = useAlpacaStore(s => s.enabled);
+  useEffect(() => {
+    useAlpacaStore.getState().hydrate();
+    useTwelveDataStore.getState().hydrate();
+  }, []);
   const symbol = useChartStore((s) => s.symbol),
     status = useChartStore((s) => s.feedStatus),
     sidebar = useChartStore((s) => s.sidebarTab),

@@ -101,6 +101,9 @@ describe("Terminal Home Overview (Spreads, Bonds, Oil, US10Y & Events)", () => {
       BAMLH0A0HYM2: "observation_date,BAMLH0A0HYM2\n2026-12-18,3.25\n2026-12-19,3.20\n",
       DFEDTARU: "observation_date,DFEDTARU\n2026-12-01,4.25\n",
       ECBDFR: "observation_date,ECBDFR\n2026-12-01,2.75\n",
+      DCOILBRENTEU: "observation_date,DCOILBRENTEU\n2026-12-18,74.80\n2026-12-19,75.50\n",
+      DCOILWTICO: "observation_date,DCOILWTICO\n2026-12-18,70.90\n2026-12-19,71.20\n",
+      VIXCLS: "observation_date,VIXCLS\n2026-12-18,15.10\n2026-12-19,14.20\n",
     };
 
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {

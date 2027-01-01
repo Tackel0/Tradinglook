@@ -79,26 +79,12 @@ describe("Asset icon resolution & security", () => {
   it("fetches, normalizes, and caches real SVG logos and serves built-in vector art & monogram fallbacks", async () => {
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.includes("nvidia--big.svg")) {
-        return new Response('<svg width="56" height="56"><rect width="56" height="56" fill="#76b900"/></svg>', {
+      expect(url).not.toContain("tradingview.com");
+      if (url.includes("coincap.io/assets/icons/btc@2x.png")) {
+        return new Response(Uint8Array.from([137, 80, 78, 71]), {
           status: 200,
-          headers: { "Content-Type": "image/svg+xml" },
+          headers: { "Content-Type": "image/png" },
         });
-      }
-      if (url.includes("scanner.tradingview.com/america/scan")) {
-        return new Response(JSON.stringify({ data: [{ d: ["NEWCO", "newco-corp", 1e10] }] }), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        });
-      }
-      if (url.includes("newco-corp--big.svg")) {
-        return new Response('<svg width="56" height="56"><circle cx="28" cy="28" r="20" fill="#2962ff"/></svg>', {
-          status: 200,
-          headers: { "Content-Type": "image/svg+xml" },
-        });
-      }
-      if (url.includes("XTVCUNKNOWN")) {
-        return new Response("Not Found", { status: 404 });
       }
       return new Response("Not Found", { status: 404 });
     }) as unknown as typeof fetch;
@@ -108,12 +94,15 @@ describe("Asset icon resolution & security", () => {
     expect(nvda1?.body.toString("utf8")).toContain('viewBox="0 0 56 56"');
     const nvda2 = await resolveAssetIcon("NVDABUSDT", fetcher);
     expect(nvda2?.authentic).toBe(true);
-    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher).toHaveBeenCalledTimes(0);
 
-    // Future unlisted Binance *B tokenized stock dynamically resolves equity logo via TradingView scanner
-    const unlistedB = await resolveAssetIcon("NEWCOBUSDT", fetcher);
-    expect(unlistedB?.authentic).toBe(true);
-    expect(unlistedB?.body.toString("utf8")).toContain("#2962ff");
+    // Open CoinCap PNG icon resolves and caches for crypto
+    const btc1 = await resolveAssetIcon("BTCUSDT", fetcher);
+    expect(btc1?.authentic).toBe(true);
+    expect(btc1?.contentType).toBe("image/png");
+    const btc2 = await resolveAssetIcon("crypto:BTC", fetcher);
+    expect(btc2?.authentic).toBe(true);
+    expect(fetcher).toHaveBeenCalledTimes(1);
 
     const fx = await resolveAssetIcon("forex:EURUSD", fetcher);
     expect(fx?.authentic).toBe(true);

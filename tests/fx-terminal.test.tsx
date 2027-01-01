@@ -117,24 +117,25 @@ describe("FX Currency Strength & 28-Cross Engine", () => {
   });
 });
 
-describe("FX Server Aggregator (Yahoo + FRED zero-API-key)", () => {
+describe("FX Server Aggregator (ECB / Frankfurter + FRED zero-API-key)", () => {
   beforeEach(() => clearFxDataCache());
 
-  it("combines 7 Yahoo FX pairs with FRED G8 policy rates and 10Y bond yields", async () => {
-    const barsByTicker: Record<string, FxBarPoint[]> = {
-      "EURUSD=X": makeLinearBars(1.08, 1.088),
-      "GBPUSD=X": makeLinearBars(1.26, 1.285),
-      "AUDUSD=X": makeLinearBars(0.65, 0.655),
-      "NZDUSD=X": makeLinearBars(0.59, 0.596),
-      "USDJPY=X": makeLinearBars(154.0, 156.2),
-      "USDCAD=X": makeLinearBars(1.39, 1.396),
-      "USDCHF=X": makeLinearBars(0.88, 0.892),
-      "DX-Y.NYB": makeLinearBars(106.5, 105.9, 6),
-      "^TNX": makeLinearBars(4.32, 4.25, 6),
-      "^FVX": makeLinearBars(4.12, 4.08, 6),
-      "GC=F": makeLinearBars(2650, 2680, 6),
-      "^VIX": makeLinearBars(15.4, 14.8, 6),
-    };
+  it("combines official ECB/Frankfurter G8 FX pairs with FRED G8 policy rates and 10Y bond yields", async () => {
+    const rates: Record<string, Record<string, number>> = {};
+    for (let i = 0; i < 12; i++) {
+      const dateStr = new Date(Date.UTC(2026, 11, 5 + i)).toISOString().slice(0, 10);
+      const t = i / 11;
+      rates[dateStr] = {
+        EUR: 1 / (1.08 + 0.008 * t),
+        GBP: 1 / (1.26 + 0.025 * t),
+        AUD: 1 / (0.65 + 0.005 * t),
+        NZD: 1 / (0.59 + 0.006 * t),
+        JPY: 154.0 + 2.2 * t,
+        CAD: 1.39 + 0.006 * t,
+        CHF: 0.88 + 0.012 * t,
+      };
+    }
+
     const fredCsv: Record<string, string> = {
       DFEDTARU: "observation_date,DFEDTARU\n2026-11-01,4.50\n2026-12-01,4.25\n",
       ECBDFR: "observation_date,ECBDFR\n2026-11-01,3.00\n2026-12-01,2.75\n",
@@ -147,15 +148,16 @@ describe("FX Server Aggregator (Yahoo + FRED zero-API-key)", () => {
 
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
+      if (url.includes("api.frankfurter.dev")) {
+        return new Response(JSON.stringify({ base: "USD", rates }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
       if (url.includes("fred.stlouisfed.org")) {
         const id = new URL(url).searchParams.get("id") ?? "";
         const csv = fredCsv[id];
         return csv ? new Response(csv, { status: 200 }) : new Response("", { status: 404 });
-      }
-      for (const [ticker, bars] of Object.entries(barsByTicker)) {
-        if (url.includes(encodeURIComponent(ticker)) || url.includes(ticker)) {
-          return makeYahooChartResponse(bars);
-        }
       }
       return new Response("Not Found", { status: 404 });
     }) as unknown as typeof fetch;

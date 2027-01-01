@@ -1,4 +1,3 @@
-import YahooFinance from "yahoo-finance2";
 import {
   computeOptionsAnalytics,
   impliedVolatilityFromPrice,
@@ -12,20 +11,12 @@ import { HttpError } from "./security";
 
 const CACHE_TTL_MS = 90_000;
 const STALE_ON_ERROR_MS = 15 * 60_000;
-const YAHOO_OPTIONS_TIMEOUT_MS = 7_500;
 const chainCache = new Map<string, { at: number; data: OptionsAnalytics }>();
 const inflightChains = new Map<string, Promise<OptionsAnalytics>>();
 
-let yfClient: InstanceType<typeof YahooFinance> | null = null;
-function getYahooClient() {
-  if (!yfClient) {
-    yfClient = new YahooFinance({
-      validation: { logErrors: false },
-      suppressNotices: ["yahooSurvey"],
-      versionCheck: false,
-    });
-  }
-  return yfClient;
+export interface OptionsByokCredentials {
+  alpacaKey?: string;
+  alpacaSecret?: string;
 }
 
 export function clearOptionsChainCache(): void {
@@ -48,21 +39,6 @@ const DERIBIT_MONTHS: Record<string, string> = {
   NOV: "11",
   DEC: "12",
 };
-
-function toIsoDate(value: Date | number | string | undefined): string {
-  if (value instanceof Date && Number.isFinite(value.getTime())) {
-    return value.toISOString().slice(0, 10);
-  }
-  if (typeof value === "number" && Number.isFinite(value)) {
-    const ms = value > 1e12 ? value : value * 1000;
-    return new Date(ms).toISOString().slice(0, 10);
-  }
-  if (typeof value === "string") {
-    const ms = Date.parse(value);
-    if (Number.isFinite(ms)) return new Date(ms).toISOString().slice(0, 10);
-  }
-  return "";
-}
 
 function num(v: unknown): number {
   if (typeof v === "number" && Number.isFinite(v)) return v;
@@ -95,6 +71,25 @@ export function parseDeribitInstrument(name: string): {
     expiration: `${year}-${month}-${day}`,
     strike,
     optionType: m[6] === "C" ? "call" : "put",
+  };
+}
+
+/** Parses OCC option contract symbols like `NVDA260619C00150000` or `SPY260417P00550000`. */
+export function parseOccOptionSymbol(symbol: string): {
+  underlying: string;
+  expiration: string;
+  optionType: "call" | "put";
+  strike: number;
+} | null {
+  const m = /^([A-Z]{1,6})(\d{2})(\d{2})(\d{2})([CP])(\d{8})$/.exec(symbol.trim().toUpperCase());
+  if (!m) return null;
+  const strike = Number(m[6]) / 1000;
+  if (!(strike > 0)) return null;
+  return {
+    underlying: m[1],
+    expiration: `20${m[2]}-${m[3]}-${m[4]}`,
+    optionType: m[5] === "C" ? "call" : "put",
+    strike,
   };
 }
 
@@ -164,7 +159,6 @@ async function fetchDeribitOptions(
     throw new HttpError(404, `Keine aktiven Verfallstermine für ${display} gefunden.`);
   }
 
-  // Median spot from nearest expiration rows (avoids far futures contango skew)
   const nearestExp = availableExpirations[0];
   const nearestSpotRows = rows
     .filter((r) => r.instrument_name && parseDeribitInstrument(r.instrument_name)?.expiration === nearestExp)
@@ -183,7 +177,6 @@ async function fetchDeribitOptions(
     includedExpirations = [availableExpirations[0]];
     selectedExpiration = availableExpirations[0];
   } else {
-    // Aggregate up to 3 nearest expirations (or next 14 days) for meaningful dealer walls
     includedExpirations = availableExpirations.slice(0, Math.min(3, availableExpirations.length));
     selectedExpiration = "near";
   }
@@ -206,290 +199,137 @@ async function fetchDeribitOptions(
   });
 }
 
-interface YahooOptionRow {
-  contractSymbol?: string;
-  strike?: number;
-  openInterest?: number;
-  volume?: number;
+interface AlpacaOptionSnapshot {
+  latestQuote?: { bp?: number; ap?: number; bs?: number; as?: number };
+  latestTrade?: { p?: number; s?: number };
   impliedVolatility?: number;
-  bid?: number;
-  ask?: number;
-  lastPrice?: number;
-  inTheMoney?: boolean;
-  expiration?: Date | number | string;
-}
-
-interface YahooOptionsResult {
-  quote?: { regularMarketPrice?: number; regularMarketPreviousClose?: number };
-  expirationDates?: Array<Date | number | string>;
-  options?: Array<{
-    expirationDate?: Date | number | string;
-    calls?: YahooOptionRow[];
-    puts?: YahooOptionRow[];
-  }>;
-}
-
-function mapYahooLeg(rows: YahooOptionRow[] | undefined, optionType: "call" | "put", fallbackExp: string): RawOptionContract[] {
-  if (!Array.isArray(rows)) return [];
-  const out: RawOptionContract[] = [];
-  for (const r of rows) {
-    const strike = num(r.strike);
-    if (!(strike > 0)) continue;
-    const exp = toIsoDate(r.expiration) || fallbackExp;
-    out.push({
-      contractSymbol: String(r.contractSymbol ?? `${optionType[0].toUpperCase()}-${strike}-${exp}`),
-      optionType,
-      strike,
-      expiration: exp,
-      openInterest: num(r.openInterest),
-      volume: num(r.volume),
-      impliedVolatility: num(r.impliedVolatility),
-      bid: num(r.bid),
-      ask: num(r.ask),
-      lastPrice: num(r.lastPrice),
-      inTheMoney: Boolean(r.inTheMoney),
-    });
-  }
-  return out;
-}
-
-async function fetchYahooEquityOptions(
-  ticker: string,
-  display: string,
-  expiryParam: string,
-  now: number,
-): Promise<OptionsAnalytics> {
-  const yf = getYahooClient();
-  const requestedDate = ISO_DATE.test(expiryParam) ? new Date(`${expiryParam}T00:00:00Z`) : undefined;
-
-  const first = (await yf.options(
-    ticker,
-    requestedDate ? { date: requestedDate } : undefined,
-  )) as YahooOptionsResult;
-
-  const spot = num(first?.quote?.regularMarketPrice) || num(first?.quote?.regularMarketPreviousClose);
-  const rawExps = Array.isArray(first?.expirationDates) ? first.expirationDates : [];
-  const expPairs = rawExps
-    .map((d) => ({ raw: d, iso: toIsoDate(d) }))
-    .filter((e) => ISO_DATE.test(e.iso));
-
-  const availableExpirations = [...new Set(expPairs.map((e) => e.iso))].sort();
-  if (!(spot > 0) || !availableExpirations.length) {
-    throw new HttpError(404, `Keine Optionskette für ${display} verfügbar.`);
-  }
-
-  const firstBlock = first.options?.[0];
-  const firstExpIso = toIsoDate(firstBlock?.expirationDate) || availableExpirations[0];
-
-  const contracts: RawOptionContract[] = [
-    ...mapYahooLeg(firstBlock?.calls, "call", firstExpIso),
-    ...mapYahooLeg(firstBlock?.puts, "put", firstExpIso),
-  ];
-  const includedExpirations = [firstExpIso];
-  let selectedExpiration = expiryParam;
-
-  if (ISO_DATE.test(expiryParam)) {
-    selectedExpiration = firstExpIso;
-  } else if (expiryParam === "nearest") {
-    selectedExpiration = firstExpIso;
-  } else {
-    selectedExpiration = "near";
-    // Aggregate up to 2 additional near-term expirations in parallel (great for daily SPY/QQQ & weekly walls)
-    const extraDates = expPairs
-      .filter((e) => e.iso > firstExpIso)
-      .slice(0, 2);
-
-    if (extraDates.length) {
-      const settled = await Promise.allSettled(
-        extraDates.map(async (exp) => {
-          const dt = exp.raw instanceof Date ? exp.raw : new Date(`${exp.iso}T00:00:00Z`);
-          const res = (await yf.options(ticker, { date: dt })) as YahooOptionsResult;
-          const blk = res?.options?.[0];
-          const iso = toIsoDate(blk?.expirationDate) || exp.iso;
-          return {
-            iso,
-            contracts: [
-              ...mapYahooLeg(blk?.calls, "call", iso),
-              ...mapYahooLeg(blk?.puts, "put", iso),
-            ],
-          };
-        }),
-      );
-      for (const item of settled) {
-        if (item.status === "fulfilled" && item.value.contracts.length) {
-          includedExpirations.push(item.value.iso);
-          contracts.push(...item.value.contracts);
-        }
-      }
-    }
-  }
-
-  if (!contracts.length) {
-    throw new HttpError(404, `Optionskette für ${display} enthält keine Kontrakte.`);
-  }
-
-  return computeOptionsAnalytics({
-    ticker,
-    display,
-    assetClass: "equity",
-    source: "Yahoo Finance (Kein API-Key)",
-    spot,
-    multiplier: 100,
-    contracts,
-    selectedExpiration,
-    includedExpirations,
-    availableExpirations: availableExpirations.slice(0, 14),
-    asOf: now,
-  });
-}
-
-interface NasdaqOptionRow {
-  expiryDate?: string;
-  expirygroup?: string;
-  strike?: string;
-  c_Last?: string;
-  c_Bid?: string;
-  c_Ask?: string;
-  c_Volume?: string;
-  c_Openinterest?: string;
-  p_Last?: string;
-  p_Bid?: string;
-  p_Ask?: string;
-  p_Volume?: string;
-  p_Openinterest?: string;
-}
-
-function parseNasdaqExpiry(text: string | undefined, now: number): string {
-  if (!text) return "";
-  const trimmed = text.trim();
-  if (ISO_DATE.test(trimmed)) return trimmed;
-  // Formats like "Dec 04" or "Dec 04, 2026"
-  const withYear = /\d{4}/.test(trimmed) ? trimmed : `${trimmed}, ${new Date(now).getUTCFullYear()}`;
-  const parsed = Date.parse(withYear);
-  if (!Number.isFinite(parsed)) return "";
-  const d = new Date(parsed);
-  if (parsed < now - 14 * 86_400_000 && !/\d{4}/.test(trimmed)) {
-    d.setUTCFullYear(d.getUTCFullYear() + 1);
-  }
-  return d.toISOString().slice(0, 10);
+  greeks?: { delta?: number; gamma?: number; theta?: number; vega?: number };
 }
 
 /**
- * Fallback zero-API-key equity options chain fetcher via Nasdaq's public option-chain endpoint.
+ * Official Alpaca Markets Options Snapshots API (BYOK: user's own Alpaca API key & secret).
  */
-async function fetchNasdaqFallbackOptions(
+async function fetchAlpacaEquityOptions(
   ticker: string,
   display: string,
   expiryParam: string,
+  creds: { key: string; secret: string },
   signal: AbortSignal,
   fetcher: typeof fetch,
   now: number,
 ): Promise<OptionsAnalytics> {
-  const cleanTicker = ticker.replace(/^\^/, "");
-  const url = `https://api.nasdaq.com/api/quote/${encodeURIComponent(cleanTicker)}/option-chain?assetclass=stocks&limit=400&fromdate=all&todate=all&excode=oprac&callput=callput&money=all&type=all`;
-  const res = await fetcher(url, {
-    headers: {
-      "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-      accept: "application/json",
-    },
-    cache: "no-store",
-    signal,
-  });
-  if (!res.ok) {
-    await res.body?.cancel().catch(() => {});
-    throw new HttpError(502, `Nasdaq Options antwortete mit HTTP ${res.status}.`);
-  }
-  const json = (await res.json()) as {
-    data?: {
-      lastTrade?: string;
-      table?: { rows?: NasdaqOptionRow[] };
-    };
+  const cleanTicker = ticker.replace(/^\^/, "").toUpperCase();
+  const headers = {
+    "APCA-API-KEY-ID": creds.key,
+    "APCA-API-SECRET-KEY": creds.secret,
+    Accept: "application/json",
   };
-  const spotMatch = /\$([\d,.]+)/.exec(json?.data?.lastTrade ?? "");
-  const spot = spotMatch ? num(spotMatch[1]) : 0;
-  const rows = json?.data?.table?.rows ?? [];
-  if (!(spot > 0) || !rows.length) {
-    throw new HttpError(404, `Keine Optionsdaten für ${display} gefunden.`);
+
+  // Fetch underlying latest trade and options snapshots in parallel
+  const minExpiryDate = new Date(now).toISOString().slice(0, 10);
+  const maxExpiryDate = new Date(now + 60 * 86_400_000).toISOString().slice(0, 10);
+  const snapQs = new URLSearchParams({
+    feed: "indicative",
+    limit: "500",
+    expiration_date_gte: ISO_DATE.test(expiryParam) ? expiryParam : minExpiryDate,
+    expiration_date_lte: ISO_DATE.test(expiryParam) ? expiryParam : maxExpiryDate,
+  });
+
+  const [tradeRes, snapRes] = await Promise.all([
+    fetcher(`https://data.alpaca.markets/v2/stocks/${encodeURIComponent(cleanTicker)}/trades/latest?feed=iex`, {
+      headers,
+      cache: "no-store",
+      signal,
+    }),
+    fetcher(`https://data.alpaca.markets/v1beta1/options/snapshots/${encodeURIComponent(cleanTicker)}?${snapQs}`, {
+      headers,
+      cache: "no-store",
+      signal,
+    }),
+  ]);
+
+  if (snapRes.status === 401 || snapRes.status === 403) {
+    await snapRes.body?.cancel().catch(() => {});
+    throw new HttpError(
+      snapRes.status,
+      "Alpaca API-Key abgelehnt oder fehlende Options-Daten-Berechtigung. Prüfe deinen Key unter Verbindungen → Alpaca US.",
+    );
+  }
+  if (!snapRes.ok) {
+    await snapRes.body?.cancel().catch(() => {});
+    throw new HttpError(502, `Alpaca Options API antwortete mit HTTP ${snapRes.status}.`);
   }
 
-  let currentExp = "";
+  const snapJson = (await snapRes.json()) as { snapshots?: Record<string, AlpacaOptionSnapshot> };
+  const snapshots = snapJson?.snapshots ?? {};
+  const entries = Object.entries(snapshots);
+  if (!entries.length) {
+    throw new HttpError(404, `Keine Alpaca-Optionskette für ${display} gefunden.`);
+  }
+
+  let spot = 0;
+  if (tradeRes.ok) {
+    const tradeJson = (await tradeRes.json().catch(() => null)) as { trade?: { p?: number } } | null;
+    spot = num(tradeJson?.trade?.p);
+  }
+
   const allContracts: RawOptionContract[] = [];
   const expirySet = new Set<string>();
+  const strikeSamples: number[] = [];
 
-  for (const r of rows) {
-    if (r.expirygroup) {
-      const parsed = parseNasdaqExpiry(r.expirygroup, now);
-      if (parsed) currentExp = parsed;
-      continue;
-    }
-    const exp = parseNasdaqExpiry(r.expiryDate, now) || currentExp;
-    const strike = num(r.strike);
-    if (!exp || !(strike > 0)) continue;
-    expirySet.add(exp);
+  for (const [contractSymbol, snap] of entries) {
+    const parsed = parseOccOptionSymbol(contractSymbol);
+    if (!parsed) continue;
+    expirySet.add(parsed.expiration);
+    strikeSamples.push(parsed.strike);
 
-    const timeYears = yearsToExpiry(exp, now);
+    const bid = num(snap.latestQuote?.bp);
+    const ask = num(snap.latestQuote?.ap);
+    const lastPrice = num(snap.latestTrade?.p) || (bid > 0 && ask >= bid ? (bid + ask) / 2 : ask || bid);
+    const quoteSize = num(snap.latestQuote?.bs) + num(snap.latestQuote?.as);
+    const tradeVol = num(snap.latestTrade?.s);
+    const ivRaw = num(snap.impliedVolatility);
+    const mid = bid > 0 && ask >= bid ? (bid + ask) / 2 : lastPrice;
+    const iv =
+      ivRaw > 0 && ivRaw < 5
+        ? ivRaw
+        : spot > 0 && mid > 0
+          ? (impliedVolatilityFromPrice({
+              marketPrice: mid,
+              spot,
+              strike: parsed.strike,
+              timeYears: yearsToExpiry(parsed.expiration, now),
+              type: parsed.optionType,
+            }) ?? 0.3)
+          : 0.3;
 
-    const callOi = num(r.c_Openinterest);
-    const callVol = num(r.c_Volume);
-    const callBid = num(r.c_Bid);
-    const callAsk = num(r.c_Ask);
-    const callLast = num(r.c_Last);
-    if (callOi > 0 || callVol > 0 || callAsk > 0 || callLast > 0) {
-      const callMid = callBid > 0 && callAsk >= callBid ? (callBid + callAsk) / 2 : callLast || callAsk || callBid;
-      const callIv =
-        impliedVolatilityFromPrice({
-          marketPrice: callMid,
-          spot,
-          strike,
-          timeYears,
-          type: "call",
-        }) ?? 0.3;
-      allContracts.push({
-        contractSymbol: `${cleanTicker}${exp.replace(/-/g, "").slice(2)}C${Math.round(strike * 1000)}`,
-        optionType: "call",
-        strike,
-        expiration: exp,
-        openInterest: callOi,
-        volume: callVol,
-        impliedVolatility: callIv,
-        bid: callBid,
-        ask: callAsk,
-        lastPrice: callLast,
-      });
-    }
+    allContracts.push({
+      contractSymbol,
+      optionType: parsed.optionType,
+      strike: parsed.strike,
+      expiration: parsed.expiration,
+      // Alpaca indicative snapshots report quote depth & trade size; use quote depth proxy when OI is omitted
+      openInterest: Math.max(quoteSize, tradeVol, 1),
+      volume: tradeVol,
+      impliedVolatility: iv,
+      bid,
+      ask,
+      lastPrice,
+    });
+  }
 
-    const putOi = num(r.p_Openinterest);
-    const putVol = num(r.p_Volume);
-    const putBid = num(r.p_Bid);
-    const putAsk = num(r.p_Ask);
-    const putLast = num(r.p_Last);
-    if (putOi > 0 || putVol > 0 || putAsk > 0 || putLast > 0) {
-      const putMid = putBid > 0 && putAsk >= putBid ? (putBid + putAsk) / 2 : putLast || putAsk || putBid;
-      const putIv =
-        impliedVolatilityFromPrice({
-          marketPrice: putMid,
-          spot,
-          strike,
-          timeYears,
-          type: "put",
-        }) ?? 0.3;
-      allContracts.push({
-        contractSymbol: `${cleanTicker}${exp.replace(/-/g, "").slice(2)}P${Math.round(strike * 1000)}`,
-        optionType: "put",
-        strike,
-        expiration: exp,
-        openInterest: putOi,
-        volume: putVol,
-        impliedVolatility: putIv,
-        bid: putBid,
-        ask: putAsk,
-        lastPrice: putLast,
-      });
-    }
+  if (!(spot > 0) && strikeSamples.length) {
+    strikeSamples.sort((a, b) => a - b);
+    spot = strikeSamples[Math.floor(strikeSamples.length / 2)] ?? 0;
+  }
+  if (!(spot > 0)) {
+    throw new HttpError(502, `Spot-Kurs für ${display} über Alpaca nicht verfügbar.`);
   }
 
   const availableExpirations = [...expirySet].sort();
-  if (!availableExpirations.length) throw new HttpError(404, `Keine Verfallstermine für ${display} gefunden.`);
+  if (!availableExpirations.length) {
+    throw new HttpError(404, `Keine Verfallstermine für ${display} gefunden.`);
+  }
 
   let includedExpirations: string[];
   let selectedExpiration = expiryParam;
@@ -505,10 +345,10 @@ async function fetchNasdaqFallbackOptions(
 
   const includedSet = new Set(includedExpirations);
   return computeOptionsAnalytics({
-    ticker,
+    ticker: cleanTicker,
     display,
     assetClass: "equity",
-    source: "Nasdaq Public (Kein API-Key)",
+    source: "Alpaca Options API (BYOK)",
     spot,
     multiplier: 100,
     contracts: allContracts.filter((c) => includedSet.has(c.expiration)),
@@ -519,37 +359,47 @@ async function fetchNasdaqFallbackOptions(
   });
 }
 
-async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  try {
-    return await Promise.race([
-      promise,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`${label} timeout after ${ms}ms`)), ms);
-      }),
-    ]);
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
-}
-
 export async function optionsChainRequest(
   symbol: string,
   expiry = "near",
   signal?: AbortSignal,
   fetcher: typeof fetch = fetch,
   now = Date.now(),
+  byok?: OptionsByokCredentials,
 ): Promise<OptionsAnalytics> {
   const target = resolveOptionsTarget(symbol);
   if (!target) {
     throw new HttpError(
       400,
-      "Optionsketten ohne API-Key werden für US-Aktien/ETFs/Indizes (z. B. SPY, QQQ, NVDA, AAPL, TSLA) sowie BTC, ETH & SOL unterstützt.",
+      "Optionsketten werden für Krypto (BTC, ETH, SOL via Deribit Public — ohne API-Key) sowie für US-Aktien/ETFs (via Alpaca BYOK) unterstützt.",
     );
   }
 
   const normalizedExpiry =
     expiry === "nearest" || ISO_DATE.test(expiry) ? expiry : "near";
+
+  if (target.assetClass !== "crypto") {
+    const alpacaKey = byok?.alpacaKey?.trim() || "";
+    const alpacaSecret = byok?.alpacaSecret?.trim() || "";
+    if (!alpacaKey || !alpacaSecret) {
+      throw new HttpError(
+        401,
+        "Für US-Aktien- & ETF-Optionsketten verbinde deinen kostenlosen Alpaca API-Key unter Verbindungen → Alpaca US. Krypto-Optionen (BTC, ETH, SOL) funktionieren sofort ohne API-Key über Deribit Public.",
+      );
+    }
+    const deadline = signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(14_000)])
+      : AbortSignal.timeout(14_000);
+    return fetchAlpacaEquityOptions(
+      target.ticker,
+      target.display,
+      normalizedExpiry,
+      { key: alpacaKey, secret: alpacaSecret },
+      deadline,
+      fetcher,
+      now,
+    );
+  }
 
   const cacheKey = `${target.assetClass}:${target.ticker}:${normalizedExpiry}`;
   const cached = chainCache.get(cacheKey);
@@ -557,35 +407,19 @@ export async function optionsChainRequest(
     return cached.data;
   }
 
-  // Coalesce concurrent upstream fetches for identical cache keys (only when using default fetcher,
-  // or per cacheKey so burst traffic triggers a single upstream call).
   const loadUpstream = async (): Promise<OptionsAnalytics> => {
     const deadline = signal
       ? AbortSignal.any([signal, AbortSignal.timeout(14_000)])
       : AbortSignal.timeout(14_000);
 
-    let data: OptionsAnalytics;
-    if (target.assetClass === "crypto") {
-      data = await fetchDeribitOptions(target.ticker, target.display, normalizedExpiry, deadline, fetcher, now);
-    } else {
-      try {
-        data = await withTimeout(
-          fetchYahooEquityOptions(target.ticker, target.display, normalizedExpiry, now),
-          YAHOO_OPTIONS_TIMEOUT_MS,
-          "Yahoo options",
-        );
-      } catch {
-        data = await fetchNasdaqFallbackOptions(
-          target.ticker,
-          target.display,
-          normalizedExpiry,
-          deadline,
-          fetcher,
-          now,
-        );
-      }
-    }
-
+    const data = await fetchDeribitOptions(
+      target.ticker,
+      target.display,
+      normalizedExpiry,
+      deadline,
+      fetcher,
+      now,
+    );
     setBoundedCache(chainCache, cacheKey, { at: now, data }, 120);
     return data;
   };
@@ -593,7 +427,6 @@ export async function optionsChainRequest(
   try {
     return await coalesceInFlight(inflightChains, cacheKey, loadUpstream);
   } catch (error) {
-    // Stale-while-error: preserve recent valid walls during transient upstream blips/rate-limits
     if (cached && now - cached.at < STALE_ON_ERROR_MS) {
       return cached.data;
     }

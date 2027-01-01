@@ -240,11 +240,11 @@ describe("/api/feeds route coverage", () => {
 
     const earn = await feedsGet(new NextRequest("http://localhost/api/feeds?kind=earnings&date=2026-11-18"));
     expect(earn.status).toBe(200);
-    expect((await earn.json()).events[0].symbol).toBe("NVDA");
+    expect((await earn.json()).events).toEqual([]);
 
     const div = await feedsGet(new NextRequest("http://localhost/api/feeds?kind=dividends&date=2026-11-18"));
     expect(div.status).toBe(200);
-    expect((await div.json()).events[0].symbol).toBe("AAPL");
+    expect((await div.json()).events).toEqual([]);
 
     const yields = await feedsGet(new NextRequest("http://localhost/api/feeds?kind=yields"));
     expect(yields.status).toBe(200);
@@ -579,16 +579,16 @@ describe("/api/screener, /api/stock-heatmap & /api/stock-base route coverage", (
   it("returns 200 for /api/stock-heatmap across us, xetra, and lse markets", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () =>
-        new Response(
-          JSON.stringify({
-            data: [
-              { d: ["AAPL", "Apple Inc.", 225, 1.4, 42000000, 3400000000000, "Electronic Technology", 9500000000] },
-            ],
-          }),
+      vi.fn(async (input: RequestInfo | URL) => {
+        expect(String(input)).toContain("api.hyperliquid.xyz/info");
+        return new Response(
+          JSON.stringify([
+            { universe: [{ name: "xyz:AAPL" }] },
+            [{ markPx: "225", prevDayPx: "221.89", dayNtlVlm: "9500000000" }],
+          ]),
           { status: 200 },
-        ),
-      ),
+        );
+      }),
     );
 
     for (const m of ["us", "xetra", "lse"]) {
@@ -596,22 +596,48 @@ describe("/api/screener, /api/stock-heatmap & /api/stock-base route coverage", (
       expect(res.status).toBe(200);
       const body = await res.json();
       expect(body.rows).toHaveLength(1);
-      expect(body.sectors).toEqual(["Electronic Technology"]);
+      expect(body.sectors).toEqual(["Technology"]);
     }
   });
 
-  it("covers /api/stock-base GET 200/400/503 and POST 200/400/503", async () => {
+  it("covers /api/stock-base GET 200/400/401/503 and POST 200/400/401/503", async () => {
+    const tdHeaders = { "X-TwelveData-Api-Key": "td_test_key_12345678" };
+    const makeTdDaily = (sym: string, opts?: { count?: number; currency?: string; timezone?: string; offsetSlope?: number }) => {
+      const count = opts?.count ?? 90;
+      const slope = opts?.offsetSlope ?? 0.35;
+      const values = Array.from({ length: count }, (_, i) => {
+        const idx = count - 1 - i;
+        const dt = new Date(Date.now() - (i + 1) * 86_400_000).toISOString().slice(0, 10);
+        const c = 100 + idx * slope + Math.sin(idx * 0.6) * 2;
+        return { datetime: dt, open: String(c - 0.5), high: String(c + 1), low: String(c - 1), close: String(c), volume: "500000" };
+      });
+      return {
+        meta: {
+          symbol: sym,
+          interval: "1day",
+          currency: opts?.currency ?? "USD",
+          exchange: "NASDAQ",
+          exchange_timezone: opts?.timezone ?? "America/New_York",
+          type: "Common Stock",
+        },
+        values,
+        status: "ok",
+      };
+    };
+
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL) => {
-        const url = String(input);
-        const m = url.match(/\/chart\/([^?]+)/);
-        const sym = m ? decodeURIComponent(m[1]) : "SPY";
-        return new Response(JSON.stringify(makeDailyYahooChartJson(sym, { count: 90 })), { status: 200 });
+        const url = new URL(String(input));
+        const sym = url.searchParams.get("symbol") ?? "SPY";
+        return new Response(JSON.stringify(makeTdDaily(sym, { count: 90 })), { status: 200 });
       }),
     );
 
-    const getOk = await stockBaseGet(new Request("http://localhost/api/stock-base?market=us&page=0"));
+    // Without BYOK key, stock-base returns 401
+    expect((await stockBaseGet(new Request("http://localhost/api/stock-base?market=us&page=0"))).status).toBe(401);
+
+    const getOk = await stockBaseGet(new Request("http://localhost/api/stock-base?market=us&page=0", { headers: tdHeaders }));
     expect(getOk.status).toBe(200);
     const getBody = await getOk.json();
     expect(getBody.market).toBe("us");
@@ -620,32 +646,32 @@ describe("/api/screener, /api/stock-heatmap & /api/stock-base route coverage", (
     const postOk = await stockBasePost(
       new Request("http://localhost/api/stock-base", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", ...tdHeaders },
         body: JSON.stringify({ market: "us", tickers: ["AAPL"] }),
       }),
     );
     expect(postOk.status).toBe(200);
     expect((await postOk.json()).attempted).toBe(1);
 
-    expect((await stockBaseGet(new Request("http://localhost/api/stock-base?market=mars"))).status).toBe(400);
-    expect((await stockBasePost(new Request("http://localhost/api/stock-base", { method: "POST", body: JSON.stringify({ market: "mars", tickers: ["AAPL"] }) }))).status).toBe(400);
+    expect((await stockBaseGet(new Request("http://localhost/api/stock-base?market=mars", { headers: tdHeaders }))).status).toBe(400);
+    expect((await stockBasePost(new Request("http://localhost/api/stock-base", { method: "POST", headers: tdHeaders, body: JSON.stringify({ market: "mars", tickers: ["AAPL"] }) }))).status).toBe(400);
 
     clearYahooCache();
-    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("INTERNAL_YAHOO_FAILURE"); }));
-    const getFail = await stockBaseGet(new Request("http://localhost/api/stock-base?market=xetra&page=0"));
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("INTERNAL_UPSTREAM_FAILURE"); }));
+    const getFail = await stockBaseGet(new Request("http://localhost/api/stock-base?market=xetra&page=0", { headers: tdHeaders }));
     expect(getFail.status).toBe(503);
-    expect(JSON.stringify(await getFail.json())).not.toContain("INTERNAL_YAHOO_FAILURE");
+    expect(JSON.stringify(await getFail.json())).not.toContain("INTERNAL_UPSTREAM_FAILURE");
 
     clearYahooCache();
     const postFail = await stockBasePost(
       new Request("http://localhost/api/stock-base", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", ...tdHeaders },
         body: JSON.stringify({ market: "us", tickers: ["AAPL"] }),
       }),
     );
     expect(postFail.status).toBe(503);
-    expect(JSON.stringify(await postFail.json())).not.toContain("INTERNAL_YAHOO_FAILURE");
+    expect(JSON.stringify(await postFail.json())).not.toContain("INTERNAL_UPSTREAM_FAILURE");
   });
 });
 
@@ -742,77 +768,129 @@ describe("/api/sync HTTP route coverage", () => {
 
 describe("/api/terminal-capm & /api/yahoo route coverage", () => {
   it("computes /api/terminal-capm 200 and handles 400, 422 currency mismatch, 422 insufficient bars, and 503", async () => {
+    const tdHeaders = { "X-TwelveData-Api-Key": "td_test_key_12345678" };
+    const makeTdSeries = (sym: string, opts?: { count?: number; currency?: string; timezone?: string; offsetSlope?: number }) => {
+      const count = opts?.count ?? 60;
+      const slope = opts?.offsetSlope ?? 0.45;
+      const values = Array.from({ length: count }, (_, i) => {
+        const idx = count - 1 - i;
+        const dt = new Date(Date.now() - (i + 1) * 86_400_000).toISOString().slice(0, 10);
+        const c = 100 + idx * slope + Math.sin(idx * 0.7) * 3;
+        return { datetime: dt, open: String(c - 0.5), high: String(c + 1), low: String(c - 1), close: String(c), volume: "500000" };
+      });
+      return {
+        meta: {
+          symbol: sym,
+          interval: "1day",
+          currency: opts?.currency ?? "USD",
+          exchange: "NASDAQ",
+          exchange_timezone: opts?.timezone ?? "America/New_York",
+          type: "Common Stock",
+        },
+        values,
+        status: "ok",
+      };
+    };
+
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL) => {
-        const url = String(input);
-        const sym = decodeURIComponent(url.match(/\/chart\/([^?]+)/)?.[1] ?? "");
-        if (sym === "SAP.DE") {
-          return new Response(JSON.stringify(makeDailyYahooChartJson("SAP.DE", { currency: "EUR", timezone: "Europe/Berlin" })), { status: 200 });
+        const url = new URL(String(input));
+        const sym = url.searchParams.get("symbol") ?? "";
+        const exch = url.searchParams.get("exchange") ?? "";
+        if (sym === "SAP" || exch === "XETR") {
+          return new Response(JSON.stringify(makeTdSeries("SAP", { currency: "EUR", timezone: "Europe/Berlin" })), { status: 200 });
         }
         if (sym === "SHORT") {
-          return new Response(JSON.stringify(makeDailyYahooChartJson("SHORT", { count: 15 })), { status: 200 });
+          return new Response(JSON.stringify(makeTdSeries("SHORT", { count: 15 })), { status: 200 });
         }
-        if (sym === "^GSPC") {
-          return new Response(JSON.stringify(makeDailyYahooChartJson("^GSPC", { currency: "USD", offsetSlope: 0.25 })), { status: 200 });
+        if (sym === "SPX") {
+          return new Response(JSON.stringify(makeTdSeries("SPX", { currency: "USD", offsetSlope: 0.25 })), { status: 200 });
         }
-        return new Response(JSON.stringify(makeDailyYahooChartJson(sym || "AAPL", { currency: "USD", offsetSlope: 0.45 })), { status: 200 });
+        return new Response(JSON.stringify(makeTdSeries(sym || "AAPL", { currency: "USD", offsetSlope: 0.45 })), { status: 200 });
       }),
     );
 
-    const okRes = await capmGet(new Request("http://localhost/api/terminal-capm?ticker=AAPL&market=us&rf=4"));
+    expect((await capmGet(new Request("http://localhost/api/terminal-capm?ticker=AAPL&market=us&rf=4"))).status).toBe(401);
+
+    const okRes = await capmGet(new Request("http://localhost/api/terminal-capm?ticker=AAPL&market=us&rf=4", { headers: tdHeaders }));
     expect(okRes.status).toBe(200);
     const body = await okRes.json();
     expect(body).toMatchObject({ ticker: "AAPL", benchmark: "S&P 500", currency: "USD", riskFree: 4 });
     expect(typeof body.beta).toBe("number");
     expect(body.observations).toBeGreaterThanOrEqual(29);
 
-    expect((await capmGet(new Request("http://localhost/api/terminal-capm?ticker=bad!&market=us"))).status).toBe(400);
-    expect((await capmGet(new Request("http://localhost/api/terminal-capm?ticker=AAPL&market=mars"))).status).toBe(400);
-    expect((await capmGet(new Request("http://localhost/api/terminal-capm?ticker=AAPL&market=us&rf=55"))).status).toBe(400);
-    expect((await capmGet(new Request("http://localhost/api/terminal-capm?ticker=AAPL&market=us&rf=-25"))).status).toBe(400);
+    expect((await capmGet(new Request("http://localhost/api/terminal-capm?ticker=bad!&market=us", { headers: tdHeaders }))).status).toBe(400);
+    expect((await capmGet(new Request("http://localhost/api/terminal-capm?ticker=AAPL&market=mars", { headers: tdHeaders }))).status).toBe(400);
+    expect((await capmGet(new Request("http://localhost/api/terminal-capm?ticker=AAPL&market=us&rf=55", { headers: tdHeaders }))).status).toBe(400);
+    expect((await capmGet(new Request("http://localhost/api/terminal-capm?ticker=AAPL&market=us&rf=-25", { headers: tdHeaders }))).status).toBe(400);
 
-    expect((await capmGet(new Request("http://localhost/api/terminal-capm?ticker=SAP.DE&market=us"))).status).toBe(422);
-    expect((await capmGet(new Request("http://localhost/api/terminal-capm?ticker=SHORT&market=us"))).status).toBe(422);
+    expect((await capmGet(new Request("http://localhost/api/terminal-capm?ticker=SAP.DE&market=us", { headers: tdHeaders }))).status).toBe(422);
+    expect((await capmGet(new Request("http://localhost/api/terminal-capm?ticker=SHORT&market=us", { headers: tdHeaders }))).status).toBe(422);
 
     clearYahooCache();
-    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("INTERNAL_YAHOO_TIMEOUT"); }));
-    const errRes = await capmGet(new Request("http://localhost/api/terminal-capm?ticker=AAPL&market=us"));
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("INTERNAL_UPSTREAM_TIMEOUT"); }));
+    const errRes = await capmGet(new Request("http://localhost/api/terminal-capm?ticker=AAPL&market=us", { headers: tdHeaders }));
     expect(errRes.status).toBe(503);
-    expect(await errRes.json()).toEqual({ error: "Yahoo Finance daily history is unavailable for this analysis." });
+    expect(await errRes.json()).toEqual({ error: "Daily equity history is unavailable for this analysis." });
   });
 
-  it("handles /api/yahoo chart, spark, search 200 and length/param 400 validations", async () => {
-    const chartJson = makeDailyYahooChartJson("AAPL", { count: 10 });
+  it("handles /api/yahoo chart, spark, search 200 (with BYOK) and 401/400 validations", async () => {
+    const tdHeaders = { "X-TwelveData-Api-Key": "td_test_key_12345678" };
+    const values = Array.from({ length: 10 }, (_, i) => {
+      const dt = new Date(Date.now() - (i + 1) * 86_400_000).toISOString().slice(0, 10);
+      return { datetime: dt, open: "220", high: "226", low: "219", close: "225", volume: "1000000" };
+    });
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL) => {
         const url = String(input);
-        if (url.includes("/v8/finance/chart/")) {
-          return new Response(JSON.stringify(chartJson), { status: 200 });
-        }
-        if (url.includes("/v8/finance/spark")) {
+        if (url.includes("api.twelvedata.com/time_series")) {
           return new Response(
-            JSON.stringify({ AAPL: { timestamp: [1_700_000_000], close: [225.4], chartPreviousClose: 222.0 } }),
+            JSON.stringify({
+              meta: { symbol: "AAPL", interval: "1day", currency: "USD", exchange: "NASDAQ", exchange_timezone: "America/New_York", type: "Common Stock" },
+              values,
+              status: "ok",
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.includes("api.twelvedata.com/quote")) {
+          return new Response(
+            JSON.stringify({
+              AAPL: { symbol: "AAPL", close: "225.4", previous_close: "222.0", high: "226", low: "221", timestamp: 1_700_000_000 },
+              MSFT: { symbol: "MSFT", close: "420.1", previous_close: "418.0", high: "422", low: "417", timestamp: 1_700_000_000 },
+            }),
             { status: 200 },
           );
         }
         return new Response(
-          JSON.stringify({ quotes: [{ symbol: "AAPL", shortname: "Apple Inc.", exchDisp: "NASDAQ", quoteType: "EQUITY" }] }),
+          JSON.stringify({
+            data: [{ symbol: "AAPL", instrument_name: "Apple Inc.", exchange: "NASDAQ", mic_code: "XNAS", instrument_type: "Common Stock" }],
+          }),
           { status: 200 },
         );
       }),
     );
 
-    const chartRes = await yahooGet(new NextRequest("http://localhost/api/yahoo?kind=chart&symbol=AAPL&interval=1d&period1=1700000000&period2=1700800000"));
+    const unauthRes = await yahooGet(new NextRequest("http://localhost/api/yahoo?kind=chart&symbol=AAPL&interval=1d&period1=1700000000&period2=1700800000"));
+    expect(unauthRes.status).toBe(401);
+
+    const chartRes = await yahooGet(
+      new NextRequest("http://localhost/api/yahoo?kind=chart&symbol=AAPL&interval=1d&period1=1700000000&period2=1700800000", { headers: tdHeaders }),
+    );
     expect(chartRes.status).toBe(200);
     expect((await chartRes.json()).rows).toHaveLength(10);
 
-    const sparkRes = await yahooGet(new NextRequest("http://localhost/api/yahoo?kind=spark&symbols=AAPL,MSFT"));
+    const sparkRes = await yahooGet(
+      new NextRequest("http://localhost/api/yahoo?kind=spark&symbols=AAPL,MSFT", { headers: tdHeaders }),
+    );
     expect(sparkRes.status).toBe(200);
     expect((await sparkRes.json()).quotes.AAPL.price).toBe(225.4);
 
-    const searchRes = await yahooGet(new NextRequest("http://localhost/api/yahoo?kind=search&q=apple"));
+    const searchRes = await yahooGet(
+      new NextRequest("http://localhost/api/yahoo?kind=search&q=apple", { headers: tdHeaders }),
+    );
     expect(searchRes.status).toBe(200);
     expect((await searchRes.json()).hits[0].symbol).toBe("AAPL");
 

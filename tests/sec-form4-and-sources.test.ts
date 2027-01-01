@@ -201,117 +201,40 @@ describe("SEC Form 4 XML parser, dynamic CIK lookup & historical valuation", () 
         ],
       },
     });
-    expect(parsed).not.toBeNull();
-    expect(parsed?.trailingPe).toBe(29.1);
-    expect(parsed?.analystConsensus?.targetMean).toBe(31.5);
-    expect(parsed?.analystConsensus?.analystCount).toBe(28);
-    expect(parsed?.analystConsensus?.recentActions?.[0]).toEqual({
-      date: "2026-01-10",
-      firm: "Morgan Stanley",
-      toGrade: "Equal-Weight",
-      action: "reit",
-    });
-    expect(parsed?.partial.earningsSurprisePct).toBe(14.2);
-    expect(parsed?.partial.lastEarningsDate).toBe("2025-12-31");
+    // Unlicensed Yahoo quoteSummary scraping has been removed
+    expect(parsed).toBeNull();
   });
 
-  it("parses OpenInsider HTML table, Finviz quote snapshot + ratings table, and Yahoo quoteSummary", () => {
-    const openInsiderHtml = `
-      <table class="tinytable">
-        <tbody>
-          <tr>
-            <td>X</td><td>2026-02-10</td><td>2026-02-09</td><td>QCOM</td><td>Jane Doe</td><td>CFO</td>
-            <td>P - Purchase</td><td>$160.00</td><td>+3,000</td><td>10000</td><td>+43%</td><td>+$480,000</td>
-          </tr>
-          <tr>
-            <td>X</td><td>2026-02-08</td><td>2026-02-07</td><td>QCOM</td><td>Bob Smith</td><td>VP</td>
-            <td>S - Sale</td><td>$170.00</td><td>-1,000</td><td>5000</td><td>-10%</td><td>-$170,000</td>
-          </tr>
-        </tbody>
-      </table>`;
-    const oiBuys = parseOpenInsiderHtml(openInsiderHtml, "QCOM");
-    expect(oiBuys).toHaveLength(1);
-    expect(oiBuys[0]).toMatchObject({
-      date: "2026-02-09",
-      insider: "Jane Doe",
-      role: "CFO",
-      shares: 3000,
-      price: 160,
-      valueUsd: 480000,
-      form: "OpenInsider P",
-    });
-
-    const finvizHtml = `
-      <table class="snapshot-table2">
-        <tr class="table-dark-row">
-          <td>Forward P/E</td><td>14.8</td><td>PEG</td><td>1.15</td><td>P/FCF</td><td>18.2</td><td>EV/EBITDA</td><td>11.4</td>
-        </tr>
-        <tr class="table-dark-row">
-          <td>Oper. Margin</td><td>26.5%</td><td>Profit Margin</td><td>21.1%</td><td>ROE</td><td>34.0%</td><td>Target Price</td><td>215.00</td>
-        </tr>
-      </table>
-      <table class="js-table-ratings">
-        <tr><td>Feb-12-26</td><td>Upgrade</td><td>Morgan Stanley</td><td>Overweight</td></tr>
-      </table>`;
-    const fv = parseFinvizHtml(finvizHtml);
-    expect(fv).not.toBeNull();
-    expect(fv?.forwardPe).toBe(14.8);
-    expect(fv?.analystTarget).toBe(215);
-    expect(fv?.recentActions[0]).toMatchObject({ firm: "Morgan Stanley", action: "Upgrade", toGrade: "Overweight" });
-
-    const yf = parseYahooQuoteSummary({
-      financialData: {
-        freeCashflow: 10e9,
-        recommendationKey: "buy",
-        numberOfAnalystOpinions: 28,
-        targetLowPrice: 175,
-        targetMeanPrice: 220,
-        targetHighPrice: 260,
-        operatingMargins: 0.27,
-        profitMargins: 0.22,
-        returnOnEquity: 0.35,
-        revenueGrowth: 0.14,
-      },
-      defaultKeyStatistics: { forwardPE: 15.2, enterpriseToEbitda: 11.8, pegRatio: 1.12 },
-      summaryDetail: { marketCap: 190e9, trailingPE: 19.5 },
-      recommendationTrend: { trend: [{ strongBuy: 10, buy: 12, hold: 5, sell: 1, strongSell: 0 }] },
-      upgradeDowngradeHistory: {
-        history: [{ epochGradeDate: 1770000000, firm: "Goldman Sachs", action: "main", toGrade: "Buy" }],
-      },
-      earningsHistory: { history: [{ quarter: "2025-12-31", surprisePercent: 0.084 }] },
-    });
-    expect(yf?.analystConsensus).toMatchObject({
-      ratingLabel: "Buy",
-      buy: 22,
-      hold: 5,
-      sell: 1,
-      targetMean: 220,
-      analystCount: 28,
-    });
-    expect(yf?.partial.earningsSurprisePct).toBe(8.4);
+  it("returns empty/null from removed OpenInsider, Finviz, and Yahoo scraper stubs", () => {
+    const oiBuys = parseOpenInsiderHtml("<table></table>", "QCOM");
+    expect(oiBuys).toEqual([]);
+    expect(parseFinvizHtml("<table></table>")).toBeNull();
+    expect(parseYahooQuoteSummary({})).toBeNull();
   });
 
-  it("loads TradingView Public GICS sector heatmap for US/Xetra/UK", async () => {
-    const fetcher = vi.fn(async () =>
-      new Response(
-        JSON.stringify({
-          data: [
-            { s: "NASDAQ:NVDA", d: ["NVDA", "NVIDIA Corp", 135.2, 2.45, 42_000_000, 3_300e9, "Electronic Technology", 5_600e6] },
-            { s: "NYSE:XOM", d: ["XOM", "Exxon Mobil", 112.4, -0.85, 18_000_000, 480e9, "Energy Minerals", 2_000e6] },
+  it("loads legal public Hyperliquid XYZ tokenized equity sector heatmap", async () => {
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      expect(String(input)).toContain("api.hyperliquid.xyz/info");
+      return new Response(
+        JSON.stringify([
+          { universe: [{ name: "xyz:NVDA" }, { name: "xyz:XOM" }] },
+          [
+            { markPx: "135.2", prevDayPx: "131.9668", dayNtlVlm: "5600000000" },
+            { markPx: "112.4", prevDayPx: "113.3636", dayNtlVlm: "2000000000" },
           ],
-        }),
+        ]),
         { status: 200 },
-      ),
-    ) as unknown as typeof fetch;
+      );
+    }) as unknown as typeof fetch;
 
     const heat = await fetchStockSectorHeatmap("us", fetcher, 10_000);
-    expect(heat.sectors).toEqual(["Electronic Technology", "Energy Minerals"]);
+    expect(heat.sectors).toEqual(["Energy", "Semiconductors"]);
     expect(heat.rows[0]).toMatchObject({
       ticker: "NVDA",
-      symbol: "YF:NVDA",
-      sector: "Electronic Technology",
+      symbol: "HL:xyz:NVDA",
+      sector: "Semiconductors",
       changePct: 2.45,
-      marketCapBn: 3300,
+      marketCapBn: 3100,
     });
   });
 
@@ -336,82 +259,16 @@ describe("SEC Form 4 XML parser, dynamic CIK lookup & historical valuation", () 
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
-  it("uses HTTP OpenInsider screener endpoint and parses live Finviz chartEvent/ratings + styled-table-new", async () => {
+  it("makes zero outbound requests from removed fetchOpenInsiderBuys stub", async () => {
     const requestedUrls: string[] = [];
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
       requestedUrls.push(String(input));
-      return new Response(
-        `<table class="tinytable"><tr>
-          <td>P</td><td>2026-03-01 09:00:00</td><td>2026-02-28</td><td>NXGL</td><td>Jane Doe</td><td>CEO</td>
-          <td>P - Purchase</td><td>$4.50</td><td>+2,000</td><td>10,000</td><td>+25%</td><td>+$9,000</td>
-        </tr></table>`,
-        { status: 200 },
-      );
+      return new Response("", { status: 200 });
     }) as unknown as typeof fetch;
 
     const buys = await fetchOpenInsiderBuys("NXGL", fetcher);
-    expect(requestedUrls[0]).toMatch(/^http:\/\/openinsider\.com\/screener\?/);
-    expect(buys).toHaveLength(1);
-    expect(buys[0].valueUsd).toBe(9000);
-
-    const liveScreenerHtml = `
-      <table class="tinytable">
-        <thead><tr>
-          <th>X</th><th>Filing&nbsp;Date</th><th>Trade&nbsp;Date</th><th>Ticker</th>
-          <th>Company&nbsp;Name</th><th>Insider&nbsp;Name</th><th>Title</th><th>Trade&nbsp;Type&nbsp;&nbsp;</th>
-          <th>Price</th><th>Qty</th><th>Owned</th><th>&Delta;Own</th><th>Value</th>
-          <th>1d</th><th>1w</th><th>1m</th><th>6m</th>
-        </tr></thead>
-        <tbody><tr>
-          <td>D</td><td>2026-11-13 21:59:13</td><td>2026-11-10</td>
-          <td><b><a href="/NXGL" onmouseover="Tip('<b>Nexgel, Inc.</b><br>More')">NXGL</a></b></td>
-          <td>Nexgel, Inc.</td><td>Kieser Brian Joseph</td><td>Interim CEO, 10%</td><td>P - Purchase</td>
-          <td>$5.50</td><td>+133,216</td><td>133,216</td><td>New</td><td>+$732,688</td>
-          <td></td><td></td><td></td><td></td>
-        </tr></tbody>
-      </table>`;
-    const liveScreenerBuys = parseOpenInsiderHtml(liveScreenerHtml, "NXGL");
-    expect(liveScreenerBuys).toHaveLength(1);
-    expect(liveScreenerBuys[0]).toEqual({
-      date: "2026-11-10",
-      insider: "Kieser Brian Joseph",
-      role: "Interim CEO, 10%",
-      shares: 133216,
-      price: 5.5,
-      valueUsd: 732688,
-      form: "OpenInsider P",
-    });
-
-    const finvizWithEmbedded = `
-      <table class="snapshot-table2">
-        <tr class="table-dark-row"><td>Forward P/E</td><td>28.4</td><td>Target Price</td><td>310.00</td></tr>
-      </table>
-      <script>
-        var data = {"dateTimestamp":1770000000,"eventType":"chartEvent/ratings","ratings":[{"action":"Reiterated","analyst":"Morgan Stanley","rating":"Overweight\\u0026rarr;Overweight"}]};
-      </script>`;
-    const parsedEmbedded = parseFinvizHtml(finvizWithEmbedded);
-    expect(parsedEmbedded?.analystTarget).toBe(310);
-    expect(parsedEmbedded?.recentActions[0]).toMatchObject({
-      firm: "Morgan Stanley",
-      action: "Reiterated",
-      toGrade: "Overweight→Overweight",
-    });
-
-    const finvizStyledTable = `
-      <table class="snapshot-table2">
-        <tr class="table-dark-row"><td>PEG</td><td>1.45</td></tr>
-      </table>
-      <table class="styled-table-new js-table-ratings">
-        <tr><td>Mar-10-26</td><td>Upgrade</td><td>Barclays</td><td>Equal Weight → Overweight</td></tr>
-      </table>`;
-    const parsedTable = parseFinvizHtml(finvizStyledTable);
-    expect(parsedTable?.pegRatio).toBe(1.45);
-    expect(parsedTable?.recentActions[0]).toMatchObject({
-      date: "Mar-10-26",
-      action: "Upgrade",
-      firm: "Barclays",
-      toGrade: "Equal Weight → Overweight",
-    });
+    expect(requestedUrls).toHaveLength(0);
+    expect(buys).toEqual([]);
   });
 
   it("does NOT cache { count: 0, filings: [] } on Form 4 XML HTTP 429, never emits false SEC Form 4 XML provenance, and recovers immediately on retry", async () => {

@@ -168,19 +168,11 @@ describe("server client in-flight coalescing", () => {
   it("coalesces concurrent yahooChart requests for the same window", async () => {
     let calls = 0;
     const nowSec = Math.floor(Date.now() / 1000);
+    const dt = new Date((nowSec - 3600) * 1000).toISOString().slice(0, 19).replace("T", " ");
     const payload = {
-      chart: {
-        result: [
-          {
-            meta: { symbol: "AAPL", currency: "USD", exchangeName: "NMS" },
-            timestamp: [nowSec - 3600],
-            indicators: {
-              quote: [{ open: [200], high: [202], low: [199], close: [201], volume: [1000] }],
-            },
-          },
-        ],
-        error: null,
-      },
+      meta: { symbol: "AAPL", interval: "1h", currency: "USD", exchange: "NASDAQ", exchange_timezone: "America/New_York", type: "Common Stock" },
+      values: [{ datetime: dt, open: "200", high: "202", low: "199", close: "201", volume: "1000" }],
+      status: "ok",
     };
     const fetcher = (async () => {
       calls += 1;
@@ -192,7 +184,8 @@ describe("server client in-flight coalescing", () => {
     }) as typeof fetch;
 
     const req = { ticker: "AAPL", interval: "1h", period1: nowSec - 86_400, period2: nowSec, extended: false };
-    const [a, b] = await Promise.all([yahooChart(req, fetcher), yahooChart(req, fetcher)]);
+    const byok = { twelveDataKey: "td_test_key_12345678" };
+    const [a, b] = await Promise.all([yahooChart(req, fetcher, byok), yahooChart(req, fetcher, byok)]);
     expect(calls).toBe(1);
     expect(a.bars.length).toBe(b.bars.length);
     expect(a.bars.length).toBe(1);

@@ -33,38 +33,61 @@ describe("stock screener", () => {
     clearYahooCache();
   });
   const day = 86_400_000;
+  const byok = { twelveDataKey: "td_test_key_12345678" };
   const fetcher = vi.fn(async (url: unknown) => {
     const u = new URL(String(url));
-    if (u.pathname.includes("/spark")) {
-      const symbols = (u.searchParams.get("symbols") ?? "").split(",");
+    if (u.pathname.includes("/quote")) {
+      const symbols = (u.searchParams.get("symbol") ?? "").split(",");
       const body = Object.fromEntries(
         symbols
           .filter((s) => s !== "MISSING")
-          .map((s, i) => [s, { timestamp: [1, 2, 3], close: [100, 101 + i, 102 + i], previousClose: 100 }]),
+          .map((s, i) => [
+            s,
+            {
+              symbol: s,
+              close: String(102 + i),
+              previous_close: "100",
+              high: String(103 + i),
+              low: "99",
+              timestamp: Math.floor(Date.now() / 1000),
+            },
+          ]),
       );
       return new Response(JSON.stringify(body), { status: 200 });
     }
-    // chart endpoint: a steady climb
-    const timestamps = Array.from({ length: 300 }, (_, i) => Math.floor((Date.now() - (299 - i) * day) / 1000));
-    const close = timestamps.map((_, i) => 100 + i * 0.5);
+    // Twelve Data time_series endpoint: a steady climb (newest first)
+    const values = Array.from({ length: 300 }, (_, i) => {
+      const idx = 299 - i;
+      const dt = new Date(Date.now() - i * day).toISOString().slice(0, 10);
+      const c = 100 + idx * 0.5;
+      return {
+        datetime: dt,
+        open: String(c),
+        high: String(c + 1),
+        low: String(c - 1),
+        close: String(c),
+        volume: idx >= 296 ? "0" : "1000",
+      };
+    });
     return new Response(
       JSON.stringify({
-        chart: {
-          result: [
-            {
-              meta: { symbol: "X", longName: "X Corp", exchangeName: "NMS", currency: "USD", instrumentType: "EQUITY", exchangeTimezoneName: "America/New_York", regularMarketPrice: 250, chartPreviousClose: 249 },
-              timestamp: timestamps,
-              indicators: { quote: [{ open: close, high: close.map((c) => c + 1), low: close.map((c) => c - 1), close, volume: close.map((_, i) => (i >= 296 ? 0 : 1000)) }], adjclose: [{ adjclose: close }] },
-            },
-          ],
+        meta: {
+          symbol: "X",
+          interval: "1day",
+          currency: "USD",
+          exchange: "NASDAQ",
+          exchange_timezone: "America/New_York",
+          type: "Common Stock",
         },
+        values,
+        status: "ok",
       }),
       { status: 200 },
     );
   }) as unknown as typeof fetch;
 
   it("returns quotes sorted by the size of the move, without inventing volume", async () => {
-    const result = await runScreener({ market: "stocks:us", limit: 5 }, fetcher);
+    const result = await runScreener({ market: "stocks:us", limit: 5, byok }, fetcher);
     expect(result.rows.length).toBe(5);
     expect(result.rows.every((r) => r.symbol.startsWith("YF:"))).toBe(true);
     const moves = result.rows.map((r) => Math.abs(r.change24h));
@@ -72,10 +95,10 @@ describe("stock screener", () => {
     expect(result.rows[0].quoteVolume).toBeNaN();
   });
   it("rejects an unknown exchange", async () => {
-    await expect(runScreener({ market: "stocks:atlantis", limit: 5 }, fetcher)).rejects.toThrow(/Unknown market/);
+    await expect(runScreener({ market: "stocks:atlantis", limit: 5, byok }, fetcher)).rejects.toThrow(/Unknown market/);
   });
   it("computes technicals from daily candles", async () => {
-    const result = await runScreener({ market: "stocks:us", timeframe: "1D", limit: 4 }, fetcher);
+    const result = await runScreener({ market: "stocks:us", timeframe: "1D", limit: 4, byok }, fetcher);
     expect(result.failed).toEqual([]);
     expect(result.rows.every((r) => r.supertrend === 1)).toBe(true);
     expect(result.rows[0].rsi).toBeGreaterThan(50);

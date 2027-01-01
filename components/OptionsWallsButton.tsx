@@ -104,7 +104,9 @@ export function OptionsWallsButton() {
         <div className="tv-popover options-walls-popover" role="dialog" aria-label="Options Walls Einstellungen">
           <div className="options-popover-head">
             <strong>Put/Call Walls &amp; GEX</strong>
-            <span className="options-free-badge">Kein API-Key</span>
+            <span className="options-free-badge">
+              {target?.assetClass === "crypto" ? "Deribit (ohne Key)" : "Alpaca BYOK / Deribit"}
+            </span>
           </div>
           {target?.mappedFrom && (
             <p className="form-help" style={{ margin: 0 }}>
@@ -166,7 +168,7 @@ export function OptionsWallsButton() {
           {!target ? (
             <div className="options-popover-empty">
               <p className="form-help">
-                Für das aktuelle Symbol ist keine kostenlose Optionskette verfügbar. Unterstützt werden US-Aktien/ETFs, tokenisierte Werte (Hyperliquid, Bybit, Binance, Kraken) sowie BTC/ETH/SOL:
+                Krypto-Optionen (BTC, ETH, SOL) laufen sofort ohne API-Key über Deribit Public. US-Aktien &amp; ETFs nutzen deinen kostenlosen Alpaca API-Key:
               </p>
               <div className="options-quick-chips">
                 {QUICK_SYMBOLS.map((q) => (
@@ -184,7 +186,23 @@ export function OptionsWallsButton() {
           ) : loading && !data ? (
             <p className="form-help">Lade Optionskette für {target.display}…</p>
           ) : error && !data ? (
-            <p className="form-help">{error}</p>
+            <div className="options-popover-empty">
+              <p className="form-help">{error}</p>
+              {target.assetClass !== "crypto" ? (
+                <button
+                  type="button"
+                  className="button primary small"
+                  onClick={() => {
+                    setOpen(false);
+                    void import("@/stores/useAlpacaStore").then(({ useAlpacaStore }) => {
+                      useAlpacaStore.getState().openModal("alpaca");
+                    });
+                  }}
+                >
+                  Alpaca API-Key verbinden (kostenlos)
+                </button>
+              ) : null}
+            </div>
           ) : data ? (
             <div className="options-popover-summary">
               <div className="options-popover-meta">

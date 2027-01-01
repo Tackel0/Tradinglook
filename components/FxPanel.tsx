@@ -881,7 +881,7 @@ export function FxPanel({
             <header>
               <strong>G8 Zentralbanken, Leitzinsen &amp; 10J-Staatsanleihen</strong>
               <p className="form-help">
-                Öffentliche Zentralbank- &amp; Anleihedaten (FRED &amp; Yahoo Finance · ohne API-Key). Carry = Zinsdifferenz zum USD-Leitzins.
+                Öffentliche Zentralbank- &amp; Anleihedaten (FRED &amp; EZB / Frankfurter · offiziell ohne API-Key). Carry = Zinsdifferenz zum USD-Leitzins.
               </p>
             </header>
             <div className="options-table-wrap">

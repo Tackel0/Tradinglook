@@ -106,33 +106,24 @@ describe("US market close server resolver, /api/us-close route & stock heatmap",
     expect(bad.status).toBe(400);
   });
 
-  it("computes changeSinceUsClosePct from postmarket/premarket columns in fetchStockSectorHeatmap", async () => {
-    // Postmarket (Wed Jan 14 2026 17:30 ET = 22:30 UTC): uses postmarket_change
+  it("computes sector heatmap moves from legal public Hyperliquid XYZ tokenized equities", async () => {
     const postNow = Date.UTC(2026, 0, 14, 22, 30);
-    const fetcher = vi.fn(async () =>
-      new Response(
-        JSON.stringify({
-          data: [
-            {
-              s: "NASDAQ:NVDA",
-              // name, desc, close, change, volume, mcap, sector, Value.Traded, pre_chg, post_chg, pre_close, post_close
-              d: ["NVDA", "NVIDIA Corp", 140, 2.5, 10_000_000, 3_400_000_000_000, "Electronic Technology", 1e9, null, 1.85, null, 142.59],
-            },
-          ],
-        }),
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      expect(String(input)).toContain("api.hyperliquid.xyz/info");
+      return new Response(
+        JSON.stringify([
+          { universe: [{ name: "xyz:NVDA" }] },
+          [{ markPx: "143.5", prevDayPx: "140.0", dayNtlVlm: "1000000000" }],
+        ]),
         { status: 200 },
-      ),
-    ) as unknown as typeof fetch;
+      );
+    }) as unknown as typeof fetch;
 
     const postRes = await fetchStockSectorHeatmap("us", fetcher, postNow);
+    expect(postRes.rows[0].ticker).toBe("NVDA");
+    expect(postRes.rows[0].symbol).toBe("HL:xyz:NVDA");
     expect(postRes.rows[0].changePct).toBe(2.5);
-    expect(postRes.rows[0].changeSinceUsClosePct).toBe(1.85);
+    expect(postRes.rows[0].changeSinceUsClosePct).toBe(2.5);
     expect(postRes.usCloseMs).toBe(Date.UTC(2026, 0, 14, 21, 0));
-
-    // Regular hours (Wed Jan 14 2026 11:00 ET = 16:00 UTC): uses regular session change vs prior US close
-    clearStockHeatmapCache();
-    const regNow = Date.UTC(2026, 0, 14, 16, 0);
-    const regRes = await fetchStockSectorHeatmap("us", fetcher, regNow);
-    expect(regRes.rows[0].changeSinceUsClosePct).toBe(2.5);
   });
 });

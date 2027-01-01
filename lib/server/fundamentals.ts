@@ -516,7 +516,6 @@ interface SecCacheEntry {
   stoppedEarly: boolean;
 }
 
-const tvCache = new Map<string, { at: number; data: Map<string, Partial<FundamentalSnapshot>> }>();
 const secCache = new Map<string, SecCacheEntry>();
 
 export function clearSecEdgarSummaryCache(): void {
@@ -524,107 +523,16 @@ export function clearSecEdgarSummaryCache(): void {
 }
 
 /**
- * Queries the public TradingView Scanner endpoint (`https://scanner.tradingview.com/{region}/scan`)
- * without API keys to retrieve valuation, margins, cashflow and analyst target fields.
+ * Legacy compatibility stub: TradingView Scanner (`scanner.tradingview.com`) has been removed
+ * because it is an unofficial, non-redistributable endpoint. US equity fundamentals are sourced
+ * exclusively from official SEC EDGAR XBRL filings (`data.sec.gov`).
  */
 export async function fetchTradingViewScannerBatch(
-  marketId: string,
-  tickers: readonly string[],
-  fetcher: typeof fetch = fetch,
+  _marketId: string,
+  _tickers: readonly string[],
+  _fetcher: typeof fetch = fetch,
 ): Promise<Map<string, Partial<FundamentalSnapshot>>> {
-  const region = marketId === "xetra" ? "germany" : marketId === "lse" ? "uk" : "america";
-  const cacheKey = `${region}:${tickers.slice().sort().join(",")}`;
-  const cached = tvCache.get(cacheKey);
-  if (cached && Date.now() - cached.at < 5 * 60_000) return cached.data;
-
-  const out = new Map<string, Partial<FundamentalSnapshot>>();
-  if (!tickers.length) return out;
-
-  const cleanTickers = tickers.map(t => t.replace(/\.(DE|L)$/i, ""));
-  const columns = [
-    "name",
-    "description",
-    "sector",
-    "currency",
-    "close",
-    "market_cap_basic",
-    "price_earnings_ttm",
-    "price_earnings_growth_ttm",
-    "enterprise_value_ebitda_ttm",
-    "price_free_cash_flow_ttm",
-    "net_debt_to_ebitda",
-    "operating_margin_ttm",
-    "net_margin_ttm",
-    "return_on_equity",
-    "total_revenue_yoy_growth_ttm",
-    "price_target_average",
-  ];
-
-  let fetchedOk = false;
-  try {
-    const response = await fetcher(`https://scanner.tradingview.com/${region}/scan`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "User-Agent": "Mozilla/5.0 (compatible; AffenTerminal/1.0)",
-      },
-      body: JSON.stringify({
-        filter: [{ left: "name", operation: "in_range", right: cleanTickers }],
-        columns,
-        range: [0, Math.min(150, cleanTickers.length * 2)],
-      }),
-      signal: AbortSignal.timeout(6_000),
-    });
-    if (response.ok) {
-      const payload = (await response.json()) as { data?: { s?: string; d?: unknown[] }[] };
-      fetchedOk = true;
-      for (const item of payload.data ?? []) {
-        const d = item.d;
-        if (!Array.isArray(d) || typeof d[0] !== "string") continue;
-        const rawName = d[0].toUpperCase();
-        const matchTicker = tickers.find(t => t.replace(/\.(DE|L)$/i, "").toUpperCase() === rawName);
-        if (!matchTicker) continue;
-        const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
-        const pfcf = num(d[9]);
-        const sectorRaw = typeof d[2] === "string" && d[2].trim() ? d[2].trim() : "";
-        const sectorKey = sectorRaw
-          ? (Object.keys(SECTOR_MEDIANS).find(k => sectorRaw.toLowerCase().includes(k.toLowerCase())) ?? "Technology")
-          : undefined;
-        const hasNumericMetric = [d[5], d[6], d[7], d[8], d[9], d[10], d[11], d[12], d[13], d[14], d[15]].some(
-          (v) => typeof v === "number" && Number.isFinite(v),
-        );
-        if (!hasNumericMetric && !sectorKey) continue;
-        const medians = SECTOR_MEDIANS[sectorKey ?? "Technology"];
-        out.set(matchTicker, {
-          ticker: matchTicker,
-          name: typeof d[1] === "string" && d[1] ? d[1] : matchTicker,
-          ...(sectorKey ? { sector: sectorKey } : {}),
-          currency: typeof d[3] === "string" && d[3] ? d[3] : "USD",
-          marketCapBn: num(d[5]) !== null ? Math.round((num(d[5])! / 1e9) * 10) / 10 : null,
-          forwardPe: num(d[6]),
-          sectorMedianPe: medians.pe,
-          pegRatio: num(d[7]),
-          evToEbitda: num(d[8]),
-          sectorMedianEvEbitda: medians.evEbitda,
-          priceToFcf: pfcf,
-          fcfYieldPct: pfcf && pfcf > 0 ? Math.round((100 / pfcf) * 100) / 100 : null,
-          netDebtToEbitda: num(d[10]),
-          operatingMarginPct: num(d[11]),
-          netMarginPct: num(d[12]),
-          roePct: num(d[13]),
-          revenueGrowthPct: num(d[14]),
-          analystTarget: num(d[15]),
-        });
-      }
-    }
-  } catch {
-    // Public scanner timeout or CORS/network restriction falls back to baseline + Yahoo smoothly.
-  }
-
-  if (fetchedOk) {
-    setBoundedCache(tvCache, cacheKey, { at: Date.now(), data: out }, 60);
-  }
-  return out;
+  return new Map();
 }
 
 /** Merge Nasdaq analyst consensus counts cleanly without replacing real zero counts with Nasdaq counts. */

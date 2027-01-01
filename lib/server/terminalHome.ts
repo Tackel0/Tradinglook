@@ -1,6 +1,5 @@
 import { fetchEconomicCalendar, fetchYields, type EconomicEvent } from "./feeds";
 import { parseFearGreedPayload, parseFredCsv, type FredMacroPoint } from "./macroAndSentimentSources";
-import { yahooChart } from "./yahoo";
 
 export interface HomeQuoteItem {
   id: string;
@@ -64,34 +63,6 @@ export interface TerminalHomePayload {
   upcomingEvents: EconomicEvent[];
 }
 
-const HOME_QUOTES: ReadonlyArray<{
-  id: string;
-  label: string;
-  group: HomeQuoteItem["group"];
-  ticker: string;
-  symbol: string;
-  unit: string;
-  decimals: number;
-}> = [
-  { id: "sp500", label: "S&P 500", group: "indices", ticker: "^GSPC", symbol: "YF:^GSPC", unit: "pts", decimals: 0 },
-  { id: "dax", label: "DAX 40", group: "indices", ticker: "^GDAXI", symbol: "YF:^GDAXI", unit: "pts", decimals: 0 },
-  { id: "nasdaq", label: "NASDAQ 100", group: "indices", ticker: "^NDX", symbol: "YF:^NDX", unit: "pts", decimals: 0 },
-  { id: "stoxx", label: "Euro Stoxx 50", group: "indices", ticker: "^STOXX50E", symbol: "YF:^STOXX50E", unit: "pts", decimals: 0 },
-  { id: "us10y", label: "US 10Y Treasury", group: "rates", ticker: "^TNX", symbol: "YF:^TNX", unit: "%", decimals: 2 },
-  { id: "us30y", label: "US 30Y Treasury", group: "rates", ticker: "^TYX", symbol: "YF:^TYX", unit: "%", decimals: 2 },
-  { id: "vix", label: "CBOE VIX", group: "rates", ticker: "^VIX", symbol: "YF:^VIX", unit: "pts", decimals: 2 },
-  { id: "brent", label: "Brent Öl", group: "energy", ticker: "BZ=F", symbol: "YF:BZ=F", unit: "$", decimals: 2 },
-  { id: "wti", label: "WTI Öl", group: "energy", ticker: "CL=F", symbol: "YF:CL=F", unit: "$", decimals: 2 },
-  { id: "natgas", label: "Natural Gas", group: "energy", ticker: "NG=F", symbol: "YF:NG=F", unit: "$", decimals: 2 },
-  { id: "gold", label: "Gold", group: "metals", ticker: "GC=F", symbol: "YF:GC=F", unit: "$", decimals: 1 },
-  { id: "silver", label: "Silber", group: "metals", ticker: "SI=F", symbol: "YF:SI=F", unit: "$", decimals: 2 },
-  { id: "copper", label: "Kupfer", group: "metals", ticker: "HG=F", symbol: "YF:HG=F", unit: "$", decimals: 2 },
-  { id: "dxy", label: "US-Dollar (DXY)", group: "fx", ticker: "DX-Y.NYB", symbol: "YF:DX-Y.NYB", unit: "pts", decimals: 2 },
-  { id: "eurusd", label: "EUR / USD", group: "fx", ticker: "EURUSD=X", symbol: "YF:EURUSD=X", unit: "", decimals: 4 },
-  { id: "usdjpy", label: "USD / JPY", group: "fx", ticker: "USDJPY=X", symbol: "YF:USDJPY=X", unit: "", decimals: 2 },
-  { id: "btc", label: "Bitcoin", group: "fx", ticker: "BTC-USD", symbol: "BTCUSDT", unit: "$", decimals: 0 },
-];
-
 const SOVEREIGN_SPECS: ReadonlyArray<{
   country: string;
   code: string;
@@ -108,7 +79,22 @@ const SOVEREIGN_SPECS: ReadonlyArray<{
   { country: "Schweiz", code: "CH", label: "CH 10Y Eidg.", fredId: "IRLTLT01CHM156N" },
 ];
 
-const EXTRA_FRED_IDS = ["DGS2", "T10Y2Y", "BAMLH0A0HYM2", "DFEDTARU", "DFF", "ECBDFR"] as const;
+const EXTRA_FRED_IDS = [
+  "DGS2",
+  "DGS30",
+  "T10Y2Y",
+  "BAMLH0A0HYM2",
+  "DFEDTARU",
+  "DFF",
+  "ECBDFR",
+  "SP500",
+  "NASDAQCOM",
+  "VIXCLS",
+  "DCOILBRENTEU",
+  "DCOILWTICO",
+  "DHHNGSP",
+  "DTWEXBGS",
+] as const;
 
 let homeCache: { expiresAt: number; payload: TerminalHomePayload } | null = null;
 
@@ -127,6 +113,113 @@ async function fetchFred(id: string, fetcher: typeof fetch): Promise<FredMacroPo
   } catch {
     return null;
   }
+}
+
+async function fetchBinanceBtc(fetcher: typeof fetch): Promise<HomeQuoteItem | null> {
+  try {
+    const res = await fetcher("https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT", {
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(4_500),
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as { lastPrice?: string; priceChangePercent?: string };
+    const price = Number(json.lastPrice);
+    const chg = Number(json.priceChangePercent);
+    if (!(price > 0)) return null;
+    return {
+      id: "btc",
+      label: "Bitcoin",
+      group: "fx",
+      symbol: "BTCUSDT",
+      price: Math.round(price),
+      changePct: Number.isFinite(chg) ? Number(chg.toFixed(2)) : null,
+      unit: "$",
+      decimals: 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchHyperliquidXyzQuotes(fetcher: typeof fetch): Promise<Map<string, { price: number; changePct: number | null }>> {
+  const out = new Map<string, { price: number; changePct: number | null }>();
+  try {
+    const res = await fetcher("https://api.hyperliquid.xyz/info", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ type: "metaAndAssetCtxs", dex: "xyz" }),
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (!res.ok) return out;
+    const json = (await res.json()) as [{ universe?: Array<{ name?: string }> }, Array<{ markPx?: string; prevDayPx?: string }>];
+    const universe = json?.[0]?.universe ?? [];
+    const ctxs = json?.[1] ?? [];
+    for (let i = 0; i < Math.min(universe.length, ctxs.length); i++) {
+      const code = String(universe[i]?.name ?? "").replace(/^xyz:/i, "").toUpperCase();
+      const price = Number(ctxs[i]?.markPx);
+      const prev = Number(ctxs[i]?.prevDayPx);
+      if (!code || !(price > 0)) continue;
+      const changePct = prev > 0 ? Number((((price - prev) / prev) * 100).toFixed(2)) : null;
+      out.set(code, { price, changePct });
+    }
+  } catch {
+    // Optional live tokenized feed
+  }
+  return out;
+}
+
+async function fetchEcbFxQuotes(fetcher: typeof fetch, now: number): Promise<HomeQuoteItem[]> {
+  try {
+    const end = new Date(now).toISOString().slice(0, 10);
+    const start = new Date(now - 10 * 86_400_000).toISOString().slice(0, 10);
+    const res = await fetcher(`https://api.frankfurter.dev/v1/${start}..${end}?base=USD&symbols=EUR,JPY`, {
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(4_500),
+    });
+    if (!res.ok) return [];
+    const json = (await res.json()) as { rates?: Record<string, { EUR?: number; JPY?: number }> };
+    const dates = Object.keys(json.rates ?? {}).sort();
+    if (!dates.length) return [];
+    const latest = json.rates?.[dates[dates.length - 1]];
+    const prev = dates.length >= 2 ? json.rates?.[dates[dates.length - 2]] : undefined;
+    const out: HomeQuoteItem[] = [];
+    if (latest?.EUR && latest.EUR > 0) {
+      const eurusd = 1 / latest.EUR;
+      const prevEurusd = prev?.EUR && prev.EUR > 0 ? 1 / prev.EUR : null;
+      out.push({
+        id: "eurusd",
+        label: "EUR / USD (EZB)",
+        group: "fx",
+        symbol: "YF:EURUSD=X",
+        price: Number(eurusd.toFixed(4)),
+        changePct: prevEurusd ? Number((((eurusd - prevEurusd) / prevEurusd) * 100).toFixed(2)) : null,
+        unit: "",
+        decimals: 4,
+      });
+    }
+    if (latest?.JPY && latest.JPY > 0) {
+      const usdjpy = latest.JPY;
+      const prevUsdjpy = prev?.JPY && prev.JPY > 0 ? prev.JPY : null;
+      out.push({
+        id: "usdjpy",
+        label: "USD / JPY (EZB)",
+        group: "fx",
+        symbol: "YF:USDJPY=X",
+        price: Number(usdjpy.toFixed(2)),
+        changePct: prevUsdjpy ? Number((((usdjpy - prevUsdjpy) / prevUsdjpy) * 100).toFixed(2)) : null,
+        unit: "",
+        decimals: 2,
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+function fredPctChange(pt: FredMacroPoint | undefined): number | null {
+  if (!pt || pt.prevValue === null || !(pt.prevValue > 0)) return null;
+  return Number((((pt.value - pt.prevValue) / pt.prevValue) * 100).toFixed(2));
 }
 
 export function classifyOatBundSpread(bps: number | null): { status: KeySpreadCard["status"]; label: string } {
@@ -218,48 +311,22 @@ export async function fetchTerminalHomeData(
     return homeCache.payload;
   }
 
-  const nowSec = Math.floor(now / 1000);
   const allFredIds = [...new Set([...SOVEREIGN_SPECS.map((s) => s.fredId), ...EXTRA_FRED_IDS])];
 
-  const [quoteSettled, fredSettled, treasuryRes, calThisRes, calNextRes, fngRes] = await Promise.all([
-    Promise.allSettled(
-      HOME_QUOTES.map(async (q) => {
-        const res = await yahooChart(
-          { ticker: q.ticker, interval: "1d", period1: nowSec - 12 * 86_400, period2: nowSec, extended: false },
-          fetcher,
-        );
-        const last = res.bars.at(-1);
-        const prev = res.bars.length >= 2 ? res.bars[res.bars.length - 2] : undefined;
-        const price = last?.close ?? res.meta.price ?? 0;
-        const ref = prev?.close ?? res.meta.previousClose ?? price;
-        if (!(price > 0)) return null;
-        const changePct = ref > 0 ? Number((((price - ref) / ref) * 100).toFixed(2)) : null;
-        return {
-          id: q.id,
-          label: q.label,
-          group: q.group,
-          symbol: q.symbol,
-          price: Number(price.toFixed(q.decimals)),
-          changePct,
-          unit: q.unit,
-          decimals: q.decimals,
-        } satisfies HomeQuoteItem;
-      }),
-    ),
-    Promise.allSettled(allFredIds.map((id) => fetchFred(id, fetcher).then((pt) => [id, pt] as const))),
-    fetchYields(fetcher, new Date(now)).catch(() => []),
-    fetchEconomicCalendar("this", fetcher).catch(() => []),
-    fetchEconomicCalendar("next", fetcher).catch(() => []),
-    fetcher("https://api.alternative.me/fng/?limit=2", {
-      headers: { Accept: "application/json" },
-      signal: AbortSignal.timeout(4_000),
-    }).catch(() => null),
-  ]);
-
-  const quotes = quoteSettled
-    .filter((r): r is PromiseFulfilledResult<HomeQuoteItem | null> => r.status === "fulfilled" && r.value !== null)
-    .map((r) => r.value!);
-  const quoteById = new Map(quotes.map((q) => [q.id, q] as const));
+  const [fredSettled, hlXyzMap, ecbFxQuotes, btcQuote, treasuryRes, calThisRes, calNextRes, fngRes] =
+    await Promise.all([
+      Promise.allSettled(allFredIds.map((id) => fetchFred(id, fetcher).then((pt) => [id, pt] as const))),
+      fetchHyperliquidXyzQuotes(fetcher),
+      fetchEcbFxQuotes(fetcher, now),
+      fetchBinanceBtc(fetcher),
+      fetchYields(fetcher, new Date(now)).catch(() => []),
+      fetchEconomicCalendar("this", fetcher).catch(() => []),
+      fetchEconomicCalendar("next", fetcher).catch(() => []),
+      fetcher("https://api.alternative.me/fng/?limit=2", {
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(4_000),
+      }).catch(() => null),
+    ]);
 
   const fredMap = new Map<string, FredMacroPoint>();
   for (const r of fredSettled) {
@@ -270,9 +337,100 @@ export async function fetchTerminalHomeData(
 
   const latestTreasury = treasuryRes.at(-1);
   const prevTreasury = treasuryRes.length >= 2 ? treasuryRes[treasuryRes.length - 2] : undefined;
-  const liveUs10y = quoteById.get("us10y")?.price ?? latestTreasury?.values["10Y"] ?? fredMap.get("DGS10")?.value ?? null;
+  const liveUs10y = latestTreasury?.values["10Y"] ?? fredMap.get("DGS10")?.value ?? null;
   const prevUs10y = prevTreasury?.values["10Y"] ?? fredMap.get("DGS10")?.prevValue ?? null;
+  const liveUs30y = latestTreasury?.values["30Y"] ?? fredMap.get("DGS30")?.value ?? null;
+  const prevUs30y = prevTreasury?.values["30Y"] ?? fredMap.get("DGS30")?.prevValue ?? null;
   const liveUs2y = latestTreasury?.values["2Y"] ?? fredMap.get("DGS2")?.value ?? null;
+
+  // Build 100% legal HomeQuoteItems from Hyperliquid XYZ, FRED, ECB/Frankfurter, US Treasury & Binance
+  const quotes: HomeQuoteItem[] = [];
+  const pushFredQuote = (
+    id: string,
+    label: string,
+    group: HomeQuoteItem["group"],
+    fredId: string,
+    symbol: string,
+    unit: string,
+    decimals: number,
+  ) => {
+    const pt = fredMap.get(fredId);
+    if (!pt || !(pt.value > 0)) return;
+    quotes.push({
+      id,
+      label,
+      group,
+      symbol,
+      price: Number(pt.value.toFixed(decimals)),
+      changePct: fredPctChange(pt),
+      unit,
+      decimals,
+    });
+  };
+
+  // Indices (Hyperliquid live 24/7 or FRED official daily close)
+  const hlSp = hlXyzMap.get("US500");
+  if (hlSp) {
+    quotes.push({ id: "sp500", label: "S&P 500", group: "indices", symbol: "HL:xyz:US500", price: Math.round(hlSp.price), changePct: hlSp.changePct, unit: "pts", decimals: 0 });
+  } else {
+    pushFredQuote("sp500", "S&P 500 (FRED)", "indices", "SP500", "HL:xyz:US500", "pts", 0);
+  }
+
+  const hlNdx = hlXyzMap.get("XYZ100");
+  if (hlNdx) {
+    quotes.push({ id: "nasdaq", label: "NASDAQ 100", group: "indices", symbol: "HL:xyz:XYZ100", price: Math.round(hlNdx.price), changePct: hlNdx.changePct, unit: "pts", decimals: 0 });
+  } else {
+    pushFredQuote("nasdaq", "NASDAQ (FRED)", "indices", "NASDAQCOM", "HL:xyz:XYZ100", "pts", 0);
+  }
+
+  // Rates & Volatility
+  if (liveUs10y !== null && liveUs10y > 0) {
+    quotes.push({
+      id: "us10y",
+      label: "US 10Y Treasury",
+      group: "rates",
+      symbol: "YF:^TNX",
+      price: Number(liveUs10y.toFixed(2)),
+      changePct: prevUs10y && prevUs10y > 0 ? Number((((liveUs10y - prevUs10y) / prevUs10y) * 100).toFixed(2)) : null,
+      unit: "%",
+      decimals: 2,
+    });
+  }
+  if (liveUs30y !== null && liveUs30y > 0) {
+    quotes.push({
+      id: "us30y",
+      label: "US 30Y Treasury",
+      group: "rates",
+      symbol: "YF:^TYX",
+      price: Number(liveUs30y.toFixed(2)),
+      changePct: prevUs30y && prevUs30y > 0 ? Number((((liveUs30y - prevUs30y) / prevUs30y) * 100).toFixed(2)) : null,
+      unit: "%",
+      decimals: 2,
+    });
+  }
+  pushFredQuote("vix", "CBOE VIX", "rates", "VIXCLS", "YF:^VIX", "pts", 2);
+
+  // Energy (FRED official EIA/ICE Brent, WTI & Henry Hub NatGas)
+  pushFredQuote("brent", "Brent Öl", "energy", "DCOILBRENTEU", "YF:BZ=F", "$", 2);
+  pushFredQuote("wti", "WTI Öl", "energy", "DCOILWTICO", "HL:xyz:OIL", "$", 2);
+  pushFredQuote("natgas", "Natural Gas", "energy", "DHHNGSP", "YF:NG=F", "$", 2);
+
+  // Metals (Hyperliquid live 24/7 Gold & Silver)
+  const hlGold = hlXyzMap.get("GOLD");
+  if (hlGold) {
+    quotes.push({ id: "gold", label: "Gold", group: "metals", symbol: "HL:xyz:GOLD", price: Number(hlGold.price.toFixed(1)), changePct: hlGold.changePct, unit: "$", decimals: 1 });
+  }
+  const hlSilver = hlXyzMap.get("SILVER");
+  if (hlSilver) {
+    quotes.push({ id: "silver", label: "Silber", group: "metals", symbol: "HL:xyz:SILVER", price: Number(hlSilver.price.toFixed(2)), changePct: hlSilver.changePct, unit: "$", decimals: 2 });
+  }
+
+  // FX & Crypto (FRED Broad USD Index, ECB/Frankfurter EUR/USD & USD/JPY, Binance BTC)
+  pushFredQuote("dxy", "US-Dollar Broad (FRED)", "fx", "DTWEXBGS", "YF:DX-Y.NYB", "pts", 2);
+  for (const fxItem of ecbFxQuotes) quotes.push(fxItem);
+  if (btcQuote) quotes.push(btcQuote);
+
+  const quoteById = new Map(quotes.map((q) => [q.id, q] as const));
 
   const rawBonds = SOVEREIGN_SPECS.map((spec) => {
     const pt = fredMap.get(spec.fredId) ?? null;
@@ -287,7 +445,7 @@ export async function fetchTerminalHomeData(
         prevYield10y: p10,
         changeBps: y10 !== null && p10 !== null ? Math.round((y10 - p10) * 100) : null,
         date: latestTreasury?.date ?? pt?.date ?? new Date(now).toISOString().slice(0, 10),
-        source: quoteById.has("us10y") ? "Yahoo / Treasury" : pt ? "FRED" : "Treasury",
+        source: latestTreasury ? "U.S. Treasury" : "FRED",
       };
     }
     const y10 = pt ? Number(pt.value.toFixed(2)) : null;
@@ -321,7 +479,6 @@ export async function fetchTerminalHomeData(
         : null,
   }));
 
-  // Compute key institutional spreads
   const oatBundBps =
     frBond?.yield10y !== null &&
     frBond?.yield10y !== undefined &&
@@ -479,7 +636,6 @@ export async function fetchTerminalHomeData(
     fearGreedLabel: fngLatest?.classification ?? null,
   });
 
-  // Merge upcoming economic events for the next 10 days (deduplicated, High + Medium impact prioritized)
   const seenEvents = new Set<string>();
   const horizonEnd = now + 10 * 86_400_000;
   const upcomingPool: EconomicEvent[] = [];
@@ -492,13 +648,12 @@ export async function fetchTerminalHomeData(
     }
   }
   upcomingPool.sort((a, b) => a.time - b.time);
-  // Prefer high-impact events; fill remaining slots with medium-impact up to 12 upcoming items
   const highOnly = upcomingPool.filter((e) => e.impact === "high");
-  const upcomingEvents = (highOnly.length >= 6 ? highOnly.slice(0, 12) : upcomingPool.slice(0, 12));
+  const upcomingEvents = highOnly.length >= 6 ? highOnly.slice(0, 12) : upcomingPool.slice(0, 12);
 
   const payload: TerminalHomePayload = {
     updatedAt: now,
-    source: "Yahoo Finance · FRED · US Treasury · ForexFactory · Kostenlos ohne API-Key",
+    source: "FRED · EZB / Frankfurter · U.S. Treasury · Hyperliquid · Binance · Offizielle öffentliche Daten",
     quotes,
     spreads,
     bonds,

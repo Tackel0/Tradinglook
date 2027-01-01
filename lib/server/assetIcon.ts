@@ -3,11 +3,10 @@ import { resolveAssetIconKey, type AssetIconCategory, type AssetIconDescriptor }
 export interface ResolvedAssetIcon {
   body: Buffer;
   contentType: "image/svg+xml; charset=utf-8" | "image/png" | "image/webp";
-  /** True when a real brand/asset icon was resolved (long 7-day browser cache); false for transient fallback (10m cache). */
+  /** True when a real brand/asset icon or bespoke local vector artwork was resolved (long 7-day browser cache). */
   authentic: boolean;
 }
 
-const TV_LOGO_BASE = "https://s3-symbol-logo.tradingview.com";
 const MAX_CACHE_ENTRIES = 800;
 const AUTHENTIC_TTL_MS = 24 * 60 * 60 * 1000;
 const FALLBACK_TTL_MS = 10 * 60 * 1000;
@@ -21,244 +20,6 @@ interface CacheEntry {
 
 const iconCache = new Map<string, CacheEntry>();
 const inFlight = new Map<string, Promise<ResolvedAssetIcon>>();
-
-/** Pre-verified TradingView logoids for preset US equities, ETFs, and major global listings (0ms lookup). */
-const STOCK_LOGOIDS: Record<string, string> = {
-  // Magnificent 7 & Mega-Cap Tech
-  AAPL: "apple",
-  MSFT: "microsoft",
-  GOOGL: "alphabet",
-  GOOG: "alphabet",
-  NVDA: "nvidia",
-  AMZN: "amazon",
-  META: "meta-platforms",
-  TSLA: "tesla",
-  // Semiconductors
-  AVGO: "broadcom",
-  AMD: "advanced-micro-devices",
-  TSM: "taiwan-semiconductor",
-  MU: "micron-technology",
-  INTC: "intel",
-  QCOM: "qualcomm",
-  ASML: "asml",
-  ARM: "arm",
-  AMAT: "applied-materials",
-  LRCX: "lam-research",
-  KLAC: "kla-tencor",
-  TXN: "texas-instruments",
-  ADI: "analog-devices",
-  MRVL: "marvell-tech",
-  NXPI: "nxp-semiconductors",
-  ON: "on-semiconductor",
-  SMCI: "super-micro-computer",
-  // Software & Internet
-  PLTR: "palantir",
-  NFLX: "netflix",
-  ORCL: "oracle",
-  CRM: "salesforce",
-  NOW: "servicenow",
-  UBER: "uber",
-  ABNB: "airbnb",
-  ADBE: "adobe",
-  CRWD: "crowdstrike",
-  PANW: "palo-alto-networks",
-  COIN: "coinbase",
-  HOOD: "robinhood",
-  MSTR: "microstrategy",
-  CRCL: "circle-internet",
-  NBIS: "nebius-group",
-  CRWV: "coreweave",
-  IREN: "iris-energy",
-  MARA: "marathon-digital-holdings",
-  RIOT: "riot-blockchain",
-  CLSK: "cleanspark",
-  CIFR: "cipher-mining",
-  SHOP: "shopify",
-  SPOT: "spotify-technology",
-  SNOW: "snowflake",
-  DDOG: "datadog",
-  NET: "cloudflare",
-  ZS: "zscaler",
-  MDB: "mongodb",
-  ZM: "zoom-video-communications",
-  PYPL: "paypal",
-  RDDT: "reddit",
-  APP: "applovin",
-  RBLX: "roblox",
-  TTWO: "take-two-interactive",
-  U: "unity-software",
-  SOFI: "sofi-technologies",
-  MELI: "mercadolibre",
-  NU: "nu-holdings",
-  DJT: "trump-media-and-technology-group",
-  GPRO: "gopro",
-  // Semiconductors / Hardware / Space / Quantum / Power
-  SNDK: "sandisk",
-  WDC: "western-digital",
-  STX: "seagate-technology",
-  DELL: "dell",
-  HPE: "hewlett-packard-enterprise",
-  IBM: "international-business-machines",
-  COHR: "coherent",
-  LITE: "lumentum-holdings",
-  GLW: "corning",
-  CRDO: "credo-technology-group",
-  ALAB: "astera-labs",
-  TER: "teradyne",
-  CIEN: "ciena",
-  NOK: "nokia",
-  RKLB: "rocket-lab-usa",
-  ASTS: "ast-spacemobile",
-  IONQ: "ionq",
-  OKLO: "oklo",
-  SMR: "nuscale-power",
-  VST: "vistra",
-  CEG: "constellation-energy",
-  GEV: "ge-vernova",
-  BE: "bloom-energy",
-  FLNC: "fluence-energy",
-  SPACEX: "spacex",
-  OPENAI: "openai",
-  // Financials
-  JPM: "jpmorgan-chase",
-  "BRK.B": "berkshire-hathaway",
-  "BRK.A": "berkshire-hathaway",
-  BAC: "bank-of-america",
-  WFC: "wells-fargo",
-  C: "citigroup",
-  GS: "golden-sachs-etf-trust-goldman",
-  MS: "morgan-stanley",
-  V: "visa",
-  MA: "mastercard",
-  AXP: "american-express",
-  BLK: "blackrock",
-  SCHW: "charles-schwab",
-  // Consumer & Healthcare
-  WMT: "walmart",
-  COST: "costco-wholesale",
-  HD: "home-depot",
-  LOW: "lowes",
-  MCD: "mcdonalds",
-  SBUX: "starbucks",
-  KO: "coca-cola",
-  PEP: "pepsico",
-  NKE: "nike",
-  DIS: "walt-disney",
-  LLY: "eli-lilly",
-  UNH: "unitedhealth",
-  JNJ: "johnson-and-johnson",
-  ABBV: "abbvie",
-  MRK: "merck-and-co",
-  PFE: "pfizer",
-  NVO: "novo-nordisk",
-  MRNA: "moderna",
-  HIMS: "hims-and-hers-health",
-  GME: "gamestop",
-  AMC: "amc-entertainment",
-  // Energy, Mining & Industrials
-  XOM: "exxon",
-  CVX: "chevron",
-  COP: "conocophillips",
-  SLB: "schlumberger",
-  OXY: "occidental-petroleum",
-  FCX: "freeport-mcmoran",
-  NEM: "newmont",
-  GE: "ge-aerospace",
-  CAT: "caterpillar",
-  DE: "deere",
-  BA: "boeing",
-  LMT: "lockheed-martin",
-  RTX: "raytheon",
-  HON: "honeywell",
-  F: "ford",
-  GM: "general-motors",
-  // ETFs & ETPs
-  SPY: "spdr-sandp500-etf-tr",
-  DIA: "spdr-sandp500-etf-tr",
-  XLK: "spdr-sandp500-etf-tr",
-  XLF: "spdr-sandp500-etf-tr",
-  XLE: "spdr-sandp500-etf-tr",
-  GLD: "spdr-sandp500-etf-tr",
-  QQQ: "invesco",
-  VOO: "vanguard",
-  VTI: "vanguard",
-  IWM: "ishares",
-  SOXX: "ishares",
-  TLT: "ishares",
-  SLV: "ishares",
-  IBIT: "ishares",
-  IGV: "ishares",
-  EWY: "ishares",
-  EWJ: "ishares",
-  EWT: "ishares",
-  EWZ: "ishares",
-  SMH: "vaneck",
-  GDX: "vaneck",
-  TQQQ: "proshares",
-  SQQQ: "proshares",
-  UVXY: "proshares",
-  SOXL: "direxion",
-  SOXS: "direxion",
-  TMF: "direxion",
-  ARKK: "ark-etf-trust",
-  KWEB: "kraneshares",
-  URNM: "sprott",
-  NVDL: "nvidia",
-  USO: "uscf-fund",
-  UNG: "uscf-fund",
-  // Major European / DAX / FTSE / Asia / Global
-  SAP: "sap",
-  SIE: "siemens",
-  ALV: "allianz",
-  DTE: "deutsche-telekom",
-  AIR: "airbus",
-  MBG: "mercedes-benz-group",
-  BMW: "bayerische-motoren-werke",
-  VOW3: "volkswagen",
-  BAS: "basf",
-  IFX: "infineon-technologies",
-  RHM: "rheinmetall",
-  ADS: "adidas",
-  MUV2: "munich-re",
-  DBK: "deutsche-bank",
-  SHEL: "shell",
-  AZN: "astrazeneca",
-  HSBA: "hsbc",
-  BP: "bp",
-  BABA: "alibaba",
-  PDD: "pinduoduo",
-  JD: "jd",
-  BIDU: "baidu",
-  NIO: "nio",
-  XPEV: "xpeng",
-  LI: "li-auto",
-  RIVN: "rivian",
-  LCID: "lucid-group",
-  TENCENT: "tencent",
-  XIAOMI: "xiaomi",
-  BYD: "byd",
-  SKHX: "sk-hynix",
-  SMSN: "samsung",
-  POPMART: "pop-mart-international",
-};
-
-const COMMODITY_LOGOIDS: Record<string, string> = {
-  GOLD: "metal/gold",
-  SILVER: "metal/silver",
-  OIL: "crude-oil",
-  GAS: "natural-gas",
-  COPPER: "metal/copper",
-  PLATINUM: "metal/platinum",
-};
-
-const INDEX_LOGOIDS: Record<string, string> = {
-  SPX: "indices/s-and-p-500",
-  NDX: "indices/nasdaq-100",
-  DJI: "indices/dow-30",
-  DAX: "indices/dax",
-  N225: "indices/nikkei-225",
-  RUT: "indices/russell-2000",
-};
 
 const FX_COLORS: Record<string, { bg: string; fg: string; ring: string }> = {
   EUR: { bg: "#003399", fg: "#FFCC00", ring: "#2958C7" },
@@ -309,7 +70,6 @@ export function sanitizeAndNormalizeSvg(raw: string): string | null {
   if (/javascript\s*:|data\s*:\s*text\/html|xlink:href\s*=\s*["']\s*https?:/i.test(cleaned)) return null;
   if (/\shref\s*=\s*["']\s*https?:/i.test(cleaned)) return null;
 
-  // TradingView SVGs ship with width="56" height="56" and no viewBox; inject viewBox so small <img> badges scale instead of cropping.
   const openTagMatch = cleaned.match(/^<svg\b[^>]*>/i);
   if (!openTagMatch) return null;
   const openTag = openTagMatch[0];
@@ -322,9 +82,27 @@ export function sanitizeAndNormalizeSvg(raw: string): string | null {
   return cleaned;
 }
 
-/** Bespoke crisp local vector icons for agricultural commodities, specialized indices, and Forex pairs. */
+/** Bespoke crisp local vector icons for commodities, indices, and Forex pairs (100% locally generated, zero third-party logo scraping). */
 function builtInArtworkSvg(desc: AssetIconDescriptor): string | null {
   if (desc.category === "commodity") {
+    if (desc.code === "GOLD") {
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#FACC15"/><stop offset="100%" stop-color="#A16207"/></linearGradient></defs><rect width="56" height="56" fill="url(#g)"/><polygon points="15,38 20,21 36,21 41,38" fill="#FEF08A" stroke="#854D0E" stroke-width="2"/><text x="28" y="34" text-anchor="middle" fill="#713F12" font-family="system-ui,-apple-system,sans-serif" font-weight="800" font-size="13">Au</text></svg>`;
+    }
+    if (desc.code === "SILVER") {
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#CBD5E1"/><stop offset="100%" stop-color="#475569"/></linearGradient></defs><rect width="56" height="56" fill="url(#g)"/><polygon points="15,38 20,21 36,21 41,38" fill="#F1F5F9" stroke="#334155" stroke-width="2"/><text x="28" y="34" text-anchor="middle" fill="#1E293B" font-family="system-ui,-apple-system,sans-serif" font-weight="800" font-size="13">Ag</text></svg>`;
+    }
+    if (desc.code === "OIL") {
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#334155"/><stop offset="100%" stop-color="#0F172A"/></linearGradient></defs><rect width="56" height="56" fill="url(#g)"/><path d="M28 11C28 11 16 26 16 34a12 12 0 0 0 24 0c0-8-12-23-12-23z" fill="#38BDF8" opacity=".9"/></svg>`;
+    }
+    if (desc.code === "GAS") {
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0284C7"/><stop offset="100%" stop-color="#1E3A8A"/></linearGradient></defs><rect width="56" height="56" fill="url(#g)"/><path d="M28 11c5 8 11 13 11 22a11 11 0 1 1-22 0c0-6 4-11 6-15 1 4 3 5 5 3 1-3 0-6 0-10z" fill="#7DD3FC"/></svg>`;
+    }
+    if (desc.code === "COPPER") {
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#EA580C"/><stop offset="100%" stop-color="#7C2D12"/></linearGradient></defs><rect width="56" height="56" fill="url(#g)"/><text x="28" y="36" text-anchor="middle" fill="#FFEDD5" font-family="system-ui,-apple-system,sans-serif" font-weight="800" font-size="22">Cu</text></svg>`;
+    }
+    if (desc.code === "PLATINUM") {
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#94A3B8"/><stop offset="100%" stop-color="#334155"/></linearGradient></defs><rect width="56" height="56" fill="url(#g)"/><text x="28" y="36" text-anchor="middle" fill="#F8FAFC" font-family="system-ui,-apple-system,sans-serif" font-weight="800" font-size="22">Pt</text></svg>`;
+    }
     if (desc.code === "CORN") {
       return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#F59E0B"/><stop offset="100%" stop-color="#B45309"/></linearGradient></defs><rect width="56" height="56" fill="url(#g)"/><ellipse cx="28" cy="24" rx="8.5" ry="13.5" fill="#FDE68A" stroke="#92400E" stroke-width="1.6"/><path d="M23 18h10M21.5 23h13M22 28h12M28 11v25" stroke="#D97706" stroke-width="1.3"/><path d="M28 38c-7 0-12-5-13-12 5 2 9 5 13 12zm0 0c7 0 12-5 13-12-5 2-9 5-13 12z" fill="#15803D"/><path d="M28 37v8" stroke="#14532D" stroke-width="2.6" stroke-linecap="round"/></svg>`;
     }
@@ -337,6 +115,15 @@ function builtInArtworkSvg(desc: AssetIconDescriptor): string | null {
   }
 
   if (desc.category === "index") {
+    if (desc.code === "SPX") {
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#DC2626"/><stop offset="100%" stop-color="#7F1D1D"/></linearGradient></defs><rect width="56" height="56" fill="url(#g)"/><text x="28" y="34" text-anchor="middle" fill="#FFF" font-family="system-ui,-apple-system,sans-serif" font-weight="800" font-size="18">500</text></svg>`;
+    }
+    if (desc.code === "NDX") {
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0284C7"/><stop offset="100%" stop-color="#0C4A6E"/></linearGradient></defs><rect width="56" height="56" fill="url(#g)"/><text x="28" y="34" text-anchor="middle" fill="#FFF" font-family="system-ui,-apple-system,sans-serif" font-weight="800" font-size="18">100</text></svg>`;
+    }
+    if (desc.code === "DAX") {
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56"><rect width="56" height="19" fill="#111827"/><rect y="19" width="56" height="18" fill="#DC2626"/><rect y="37" width="56" height="19" fill="#EAB308"/><text x="28" y="34" text-anchor="middle" fill="#FFF" font-family="system-ui,-apple-system,sans-serif" font-weight="800" font-size="17">DAX</text></svg>`;
+    }
     if (desc.code === "FTSE") {
       return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56"><rect width="56" height="56" fill="#012169"/><path d="M0 0l56 56M56 0L0 56" stroke="#FFF" stroke-width="6" opacity=".35"/><path d="M28 0v56M0 28h56" stroke="#C8102E" stroke-width="8" opacity=".45"/><text x="28" y="34" text-anchor="middle" fill="#FFF" font-family="system-ui,-apple-system,sans-serif" font-weight="800" font-size="16">UK100</text></svg>`;
     }
@@ -359,7 +146,7 @@ function builtInArtworkSvg(desc: AssetIconDescriptor): string | null {
   return null;
 }
 
-/** Deterministic high-contrast vector monogram fallback (guarantees HTTP 200 and zero broken images). */
+/** Deterministic high-contrast vector monogram badge (guarantees HTTP 200, zero third-party trademark scraping, zero broken images). */
 export function buildMonogramSvg(desc: AssetIconDescriptor): string {
   const [c1, c2] = PALETTE[hashCode(desc.key) % PALETTE.length];
   const label = (desc.monogram || desc.code || "?").slice(0, 3).toUpperCase();
@@ -404,135 +191,28 @@ async function fetchIconUrl(url: string, fetcher: typeof fetch): Promise<Resolve
   }
 }
 
-async function scanTradingViewRegion(region: string, code: string, fetcher: typeof fetch): Promise<string | null> {
-  try {
-    const res = await fetcher(`https://scanner.tradingview.com/${region}/scan`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        filter: [{ left: "name", operation: "equal", right: code }],
-        columns: ["name", "logoid", "market_cap_basic"],
-        sort: { sortBy: "market_cap_basic", sortOrder: "desc" },
-        range: [0, 3],
-      }),
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
-    if (!res.ok) {
-      await res.body?.cancel().catch(() => {});
-      return null;
-    }
-    const json = (await res.json()) as { data?: Array<{ d?: unknown[] }> };
-    for (const row of json.data ?? []) {
-      const logoid = row.d?.[1];
-      if (typeof logoid === "string" && /^[a-z0-9/_-]+$/i.test(logoid)) {
-        return logoid;
-      }
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-async function lookupTradingViewEquityLogoid(
-  code: string,
-  suffix: string | undefined,
-  fetcher: typeof fetch,
-): Promise<string | null> {
-  const primary =
-    suffix === ".DE" || suffix === ".F"
-      ? "germany"
-      : suffix === ".L"
-        ? "uk"
-        : !suffix
-          ? "america"
-          : "global";
-  const hit = await scanTradingViewRegion(primary, code, fetcher);
-  if (hit) return hit;
-  if (primary !== "global") {
-    return scanTradingViewRegion("global", code, fetcher);
-  }
-  return null;
-}
-
-async function resolveEquityIcon(
-  code: string,
-  suffix: string | undefined,
-  fetcher: typeof fetch,
-): Promise<ResolvedAssetIcon | null> {
-  const knownId = STOCK_LOGOIDS[code] ?? STOCK_LOGOIDS[code.replace(/-/g, ".")];
-  if (knownId) {
-    const tvHit = await fetchIconUrl(`${TV_LOGO_BASE}/${knownId}--big.svg`, fetcher);
-    if (tvHit) return tvHit;
-  }
-  const dynamicId = await lookupTradingViewEquityLogoid(code, suffix, fetcher);
-  if (dynamicId) {
-    const tvHit = await fetchIconUrl(`${TV_LOGO_BASE}/${dynamicId}--big.svg`, fetcher);
-    if (tvHit) return tvHit;
-  }
-  if (!suffix && /^[A-Z0-9.-]{1,10}$/.test(code)) {
-    const fmpHit = await fetchIconUrl(`https://financialmodelingprep.com/image-stock/${encodeURIComponent(code)}.png`, fetcher);
-    if (fmpHit) return fmpHit;
-  }
-  return null;
-}
-
-function stripPossibleTokenizedStockSuffix(code: string): string | null {
-  if (code.length >= 4 && code.endsWith("ON")) return code.slice(0, -2);
-  if (code.length >= 3 && (code.endsWith("B") || code.endsWith("X"))) return code.slice(0, -1);
-  return null;
-}
-
 async function resolveUncached(desc: AssetIconDescriptor, fetcher: typeof fetch): Promise<ResolvedAssetIcon> {
   const builtIn = builtInArtworkSvg(desc);
-
-  if (desc.category === "commodity") {
-    const tvId = COMMODITY_LOGOIDS[desc.code];
-    if (tvId) {
-      const hit = await fetchIconUrl(`${TV_LOGO_BASE}/${tvId}--big.svg`, fetcher);
-      if (hit) return hit;
-    }
-    if (builtIn) return { body: Buffer.from(builtIn, "utf8"), contentType: "image/svg+xml; charset=utf-8", authentic: true };
-  }
-
-  if (desc.category === "index") {
-    const tvId = INDEX_LOGOIDS[desc.code];
-    if (tvId) {
-      const hit = await fetchIconUrl(`${TV_LOGO_BASE}/${tvId}--big.svg`, fetcher);
-      if (hit) return hit;
-    }
-    if (builtIn) return { body: Buffer.from(builtIn, "utf8"), contentType: "image/svg+xml; charset=utf-8", authentic: true };
-  }
-
-  if (desc.category === "forex" && builtIn) {
+  if (builtIn) {
     return { body: Buffer.from(builtIn, "utf8"), contentType: "image/svg+xml; charset=utf-8", authentic: true };
   }
 
   if (desc.category === "crypto") {
     const safeCode = desc.code.replace(/[^A-Z0-9]/g, "");
     if (safeCode) {
-      const tvHit = await fetchIconUrl(`${TV_LOGO_BASE}/crypto/XTVC${encodeURIComponent(safeCode)}--big.svg`, fetcher);
-      if (tvHit) return tvHit;
-      const ccHit = await fetchIconUrl(`https://assets.coincap.io/assets/icons/${encodeURIComponent(safeCode.toLowerCase())}@2x.png`, fetcher);
+      const ccHit = await fetchIconUrl(
+        `https://assets.coincap.io/assets/icons/${encodeURIComponent(safeCode.toLowerCase())}@2x.png`,
+        fetcher,
+      );
       if (ccHit) return ccHit;
-      // Dynamic equity fallback for newly listed Binance *B / xStocks *X / Ondo *ON tokenized stocks
-      const stripped = stripPossibleTokenizedStockSuffix(safeCode);
-      if (stripped && /^[A-Z]{2,6}$/.test(stripped)) {
-        const eqHit = await resolveEquityIcon(stripped, undefined, fetcher);
-        if (eqHit) return eqHit;
-      }
     }
   }
 
-  if (desc.category === "equity") {
-    const eqHit = await resolveEquityIcon(desc.code, desc.suffix, fetcher);
-    if (eqHit) return eqHit;
-  }
-
+  // Crisp deterministic local SVG monogram badge for equities, ETFs, and unlisted tokens
   return {
     body: Buffer.from(buildMonogramSvg(desc), "utf8"),
     contentType: "image/svg+xml; charset=utf-8",
-    authentic: false,
+    authentic: desc.category === "equity",
   };
 }
 
@@ -553,7 +233,6 @@ function parseDescriptorParam(param: string): AssetIconDescriptor | null {
   if (trimmed.includes("..") || trimmed.startsWith("/") || trimmed.endsWith("/")) return null;
   if (!/^[A-Za-z0-9:._^=\/-]+$/.test(trimmed)) return null;
 
-  // Support both canonical keys ("crypto:BTC", "equity:NVDA", "commodity:GOLD") and raw symbol IDs ("BTCUSDT", "YF:AAPL").
   const canonical = trimmed.match(/^(crypto|equity|commodity|index|forex):([A-Za-z0-9._-]+)$/);
   if (canonical) {
     const category = canonical[1] as AssetIconCategory;
@@ -569,7 +248,7 @@ function parseDescriptorParam(param: string): AssetIconDescriptor | null {
       key: `${category}:${rawCode}`,
       category,
       code: rawCode,
-      monogram: category === "forex" ? rawCode.slice(0, 3) : rawCode.slice(0, 3),
+      monogram: rawCode.slice(0, 3),
     };
   }
   return resolveAssetIconKey(trimmed);

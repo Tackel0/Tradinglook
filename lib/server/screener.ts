@@ -79,8 +79,13 @@ export async function hyperliquidUniverse(
     .slice(0, limit);
 }
 
-/** Quotes for a curated list of stocks. Yahoo's snapshot has no volume, so turnover stays empty and rows sort by their move. */
-export async function stocksUniverse(exchangeId: string, limit: number, fetcher: typeof fetch = fetch): Promise<ScreenerRow[]> {
+/** Quotes for a curated list of stocks via user BYOK (Twelve Data). */
+export async function stocksUniverse(
+  exchangeId: string,
+  limit: number,
+  fetcher: typeof fetch = fetch,
+  byok?: import("./yahoo").EquityByokContext,
+): Promise<ScreenerRow[]> {
   const universe = universeFor(exchangeId);
   if (!universe) throw new ScreenerValidationError("Unknown market.");
   const tickers = universe.tickers.slice(0, limit);
@@ -88,7 +93,7 @@ export async function stocksUniverse(exchangeId: string, limit: number, fetcher:
   for (let i = 0; i < tickers.length; i += 20) {
     let quotes: Awaited<ReturnType<typeof yahooSpark>> = {};
     try {
-      quotes = await yahooSpark(tickers.slice(i, i + 20), fetcher);
+      quotes = await yahooSpark(tickers.slice(i, i + 20), fetcher, byok);
     } catch {
       /* a failed batch only leaves its tickers out */
     }
@@ -142,7 +147,14 @@ async function mapLimit<T, R>(items: T[], limit: number, run: (item: T) => Promi
  * indicators are computed server-side. Results are cached for a minute.
  */
 export async function runScreener(
-  options: { timeframe?: string | null; limit?: number; minTurnover?: number; market?: ScreenerMarket; signal?: AbortSignal },
+  options: {
+    timeframe?: string | null;
+    limit?: number;
+    minTurnover?: number;
+    market?: ScreenerMarket;
+    signal?: AbortSignal;
+    byok?: import("./yahoo").EquityByokContext;
+  },
   fetcher: typeof fetch = fetch,
   now = Date.now(),
 ): Promise<ScreenerResult> {
@@ -153,7 +165,8 @@ export async function runScreener(
   const market = options.market ?? "binance";
   if (!SCREENER_MARKETS.includes(market)) throw new ScreenerValidationError("Unknown market.");
   const minTurnover = Math.max(0, Math.round(options.minTurnover ?? 1_000_000));
-  const key = `${market}:${timeframe}:${limit}:${minTurnover}`;
+  const byokTag = options.byok?.twelveDataKey ? `:td:${options.byok.twelveDataKey.slice(-4)}` : "";
+  const key = `${market}:${timeframe}:${limit}:${minTurnover}${byokTag}`;
   const hit = cache.get(key);
   if (hit && now - hit.at < TTL) return hit.result;
   options.signal?.throwIfAborted();
@@ -161,7 +174,7 @@ export async function runScreener(
     const fresh = cache.get(key);
     if (fresh && now - fresh.at < TTL) return fresh.result;
     const rows = market.startsWith("stocks:")
-      ? await stocksUniverse(market.slice(7), limit, fetcher)
+      ? await stocksUniverse(market.slice(7), limit, fetcher, options.byok)
       : market === "binance"
         ? await universe(limit, minTurnover, fetcher)
         : await hyperliquidUniverse(market as "hyperliquid" | "hyperliquid-markets", limit, minTurnover, fetcher);
@@ -180,7 +193,11 @@ export async function runScreener(
                   extended: false,
                   adjustDividends: false,
                   chartLoader: async (ticker, interval, period1, period2, extended) => {
-                    const chart = await yahooChart({ ticker, interval, period1: period1 / 1000, period2: period2 / 1000, extended }, fetcher);
+                    const chart = await yahooChart(
+                      { ticker, interval, period1: period1 / 1000, period2: period2 / 1000, extended },
+                      fetcher,
+                      options.byok,
+                    );
                     return {
                       meta: chart.meta,
                       rows: chart.bars.map((b) => [b.time, b.open, b.high, b.low, b.close, b.volume]),

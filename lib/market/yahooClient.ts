@@ -1,4 +1,6 @@
 import type { OHLCV } from "@/types/trading";
+import { alpacaCredentials, hasAlpacaCredentials } from "@/stores/useAlpacaStore";
+import { twelveDataApiKey } from "@/stores/useTwelveDataStore";
 import { aggregateBars } from "./aggregation";
 import { bucketStart, parseInterval, planSource } from "./intervals";
 import {
@@ -10,6 +12,22 @@ import {
   type YahooQuote,
   type YahooSearchHit,
 } from "./yahoo";
+
+function byokHeaders(): Record<string, string> {
+  const headers: Record<string, string> = {};
+  const tdKey = twelveDataApiKey();
+  if (tdKey) headers["X-TwelveData-Api-Key"] = tdKey;
+  if (hasAlpacaCredentials()) {
+    try {
+      const creds = alpacaCredentials();
+      headers["X-Alpaca-Key"] = creds.key;
+      headers["X-Alpaca-Secret"] = creds.secret;
+    } catch {
+      // Ignore transient disconnect
+    }
+  }
+  return headers;
+}
 
 export interface YahooLoad {
   bars: OHLCV[];
@@ -32,7 +50,7 @@ export interface YahooLoadRequest {
   preserveSessionTimes?: boolean;
   fetcher?: typeof fetch;
   concurrency?: number;
-  /** Replaces the HTTP chart loader, so the server can read Yahoo without calling itself. */
+  /** Replaces the HTTP chart loader, so the server can read bars without calling itself. */
   chartLoader?: (
     ticker: string,
     api: string,
@@ -67,11 +85,15 @@ async function chart(
     extended: extended ? "1" : "0",
   });
   const response = await fetcher(`/api/yahoo?${params}`, {
+    headers: byokHeaders(),
     signal: AbortSignal.timeout(20_000),
   });
   const body = (await response.json().catch(() => ({}))) as Partial<ChartPayload>;
   if (!response.ok)
-    throw new Error(body.error ?? "Yahoo Finance is unavailable.");
+    throw new Error(
+      body.error ??
+        "Eigener kostenloser Twelve-Data- oder Alpaca-Key erforderlich (Menü → Market data connections).",
+    );
   return body as ChartPayload;
 }
 
@@ -212,12 +234,14 @@ export async function yahooQuotes(
   fetcher: typeof fetch = fetch,
 ): Promise<Record<string, YahooQuote>> {
   const out: Record<string, YahooQuote> = {};
+  const headers = byokHeaders();
   for (let i = 0; i < tickers.length; i += 20) {
     const params = new URLSearchParams({
       kind: "spark",
       symbols: tickers.slice(i, i + 20).join(","),
     });
     const response = await fetcher(`/api/yahoo?${params}`, {
+      headers,
       signal: AbortSignal.timeout(15_000),
     });
     if (!response.ok) continue;
@@ -233,6 +257,7 @@ export async function yahooSearch(
 ): Promise<YahooSearchHit[]> {
   const params = new URLSearchParams({ kind: "search", q: query });
   const response = await fetcher(`/api/yahoo?${params}`, {
+    headers: byokHeaders(),
     signal: AbortSignal.timeout(12_000),
   });
   if (!response.ok) return [];

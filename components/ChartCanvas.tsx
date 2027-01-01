@@ -23,12 +23,38 @@ import { useWorkspaceStore } from "@/stores/useWorkspaceStore";
 import { statusLinePreferences } from "@/lib/chart/statusLine";
 import { barChange, formatBarChange } from "@/lib/chart/barChange";
 import { useAlpacaStore } from "@/stores/useAlpacaStore";
+import { useTwelveDataStore } from "@/stores/useTwelveDataStore";
 import { ChartCoverage } from "./ChartCoverage";
 import { ChartContextMenu } from "./ChartContextMenu";
 import { ChartCurrencyButton } from "./ChartCurrencyButton";
-import { providerOf } from "@/lib/symbolId";
+import { providerOf, tickerOf } from "@/lib/symbolId";
 import { useFxRates } from "@/hooks/useFxRates";
 import { formatConvertedPrice, resolveCurrencyConversion } from "@/lib/market/displayCurrency";
+
+const TOKENIZED_FALLBACKS: Record<string, string> = {
+  NVDA: "HL:xyz:NVDA",
+  AAPL: "HL:xyz:AAPL",
+  TSLA: "HL:xyz:TSLA",
+  AMZN: "HL:xyz:AMZN",
+  META: "HL:xyz:META",
+  MSFT: "HL:xyz:MSFT",
+  GOOGL: "HL:xyz:GOOGL",
+  GOOG: "HL:xyz:GOOGL",
+  AMD: "HL:xyz:AMD",
+  PLTR: "HL:xyz:PLTR",
+  COIN: "HL:xyz:COIN",
+  HOOD: "HL:xyz:HOOD",
+  NFLX: "HL:xyz:NFLX",
+  MSTR: "HL:xyz:MSTR",
+  SPY: "HL:xyz:US500",
+  "^GSPC": "HL:xyz:US500",
+  QQQ: "HL:xyz:XYZ100",
+  "^NDX": "HL:xyz:XYZ100",
+  GLD: "HL:xyz:GOLD",
+  "GC=F": "HL:xyz:GOLD",
+  SLV: "HL:xyz:SILVER",
+  "SI=F": "HL:xyz:SILVER",
+};
 interface OhlcReadoutProps {
   readout: ReturnType<typeof useVelaChart>["readout"];
   loading: boolean;
@@ -104,6 +130,7 @@ export function ChartCanvas({ compact = false, tradingControls = true }: { compa
   useOverlays(chart);
   const replay = useWorkspaceStore((s) => s.replay.active);
   const iexEnabled = useAlpacaStore(s => s.enabled);
+  const tdEnabled = useTwelveDataStore(s => s.enabled);
   const simulated = useChartStore(
     (s) => s.dataSources[`${s.symbol}:${s.timeframe}`] === "simulation",
   );
@@ -114,6 +141,7 @@ export function ChartCanvas({ compact = false, tradingControls = true }: { compa
     status = useChartStore((s) => s.feedStatus),
     type = useChartStore((s) => s.chartType),
     pinnedFootprint = useChartStore((s) => Boolean(s.seriesPreferences?.footprint?.pinCurrentCandle));
+  const tokenizedFallback = providerOf(symbol) === "yahoo" ? TOKENIZED_FALLBACKS[tickerOf(symbol).toUpperCase()] ?? null : null;
   const togglePinnedFootprint = () => {
     const owner = useWorkspaceStore.getState().activeId;
     const host = seriesPreferencesHost(owner);
@@ -183,11 +211,53 @@ export function ChartCanvas({ compact = false, tradingControls = true }: { compa
       ) : null}
       {error ? (
         <div className="chart-error">
-          <strong>{providerOf(symbol) === "alpaca" && !iexEnabled ? "Alpaca connection required" : "Chart diagnostic"}</strong>
-          <p>{providerOf(symbol) === "alpaca" && !iexEnabled ? "Connect your Alpaca API key to load stock market data." : error}</p>
-          <button className="button" onClick={() => providerOf(symbol) === "alpaca" ? useAlpacaStore.setState({ open: true }) : window.location.reload()}>
-            {providerOf(symbol) === "alpaca" ? "Manage Alpaca connection" : "Reload chart"}
-          </button>
+          {providerOf(symbol) === "alpaca" && !iexEnabled ? (
+            <>
+              <strong>Kostenloser Alpaca-Key erforderlich</strong>
+              <p>Für US-Aktien &amp; ETFs (Echtzeit IEX / Delayed SIP) verbinde in 30 Sekunden deinen eigenen kostenlosen Alpaca-Key.</p>
+              <div className="chart-error-actions">
+                <button className="button primary" onClick={() => useAlpacaStore.getState().openModal("alpaca")}>
+                  Alpaca verbinden (Anleitung)
+                </button>
+                <button className="button" onClick={() => useAlpacaStore.getState().openModal("twelvedata")}>
+                  Twelve Data (EU / Global)
+                </button>
+              </div>
+            </>
+          ) : providerOf(symbol) === "yahoo" && !tdEnabled && !iexEnabled ? (
+            <>
+              <strong>Eigener kostenloser API-Key erforderlich</strong>
+              <p>
+                Für klassische Börsen-Aktien &amp; Indizes (rechtssichere Marktdaten) verbinde deinen kostenlosen{" "}
+                <strong>Twelve Data</strong>- (Xetra / EU / Global) oder <strong>Alpaca</strong>-Key (US) — oder öffne
+                direkt eine tokenisierte US-Aktie ohne Key.
+              </p>
+              <div className="chart-error-actions">
+                <button className="button primary" onClick={() => useAlpacaStore.getState().openModal("twelvedata")}>
+                  Twelve Data verbinden (30 Sek.)
+                </button>
+                <button className="button" onClick={() => useAlpacaStore.getState().openModal("alpaca")}>
+                  Alpaca verbinden (US)
+                </button>
+                {tokenizedFallback ? (
+                  <button
+                    className="button"
+                    onClick={() => useChartStore.getState().set({ symbol: tokenizedFallback })}
+                  >
+                    Ohne Key öffnen ({tokenizedFallback})
+                  </button>
+                ) : null}
+              </div>
+            </>
+          ) : (
+            <>
+              <strong>Chart diagnostic</strong>
+              <p>{error}</p>
+              <button className="button" onClick={() => window.location.reload()}>
+                Reload chart
+              </button>
+            </>
+          )}
         </div>
       ) : null}
       {simulated || status === "simulation" ? (

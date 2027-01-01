@@ -273,17 +273,18 @@ describe("deep bug fixes regression suite", () => {
     const seenBatches: string[][] = [];
     const fetcher: typeof fetch = vi.fn(async (input) => {
       const url = new URL(String(input));
-      const syms = (url.searchParams.get("symbols") ?? "").split(",").filter(Boolean);
+      expect(url.hostname).toBe("api.twelvedata.com");
+      const syms = (url.searchParams.get("symbol") ?? "").split(",").filter(Boolean);
       seenBatches.push(syms);
       const body = Object.fromEntries(
         syms.map((symbol) => [
           symbol,
-          { timestamp: [1_700_000_000], close: [100], chartPreviousClose: 99 },
+          { symbol, close: "100", previous_close: "99", high: "102", low: "98", timestamp: 1_700_000_000 },
         ]),
       );
       return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
     });
-    const quotes = await yahooSpark(tickers, fetcher);
+    const quotes = await yahooSpark(tickers, fetcher, { twelveDataKey: "td_test_key_12345678" });
     expect(seenBatches).toHaveLength(2);
     expect(seenBatches[0]).toHaveLength(20);
     expect(seenBatches[1]).toHaveLength(5);

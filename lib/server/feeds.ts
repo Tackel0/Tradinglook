@@ -335,18 +335,16 @@ export async function fetchEconomicCalendar(
   );
 }
 
-export async function fetchEarnings(date: string, fetcher: typeof fetch = fetch): Promise<EarningsEvent[]> {
+export async function fetchEarnings(date: string, _fetcher: typeof fetch = fetch): Promise<EarningsEvent[]> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("Date must be YYYY-MM-DD.");
-  return cached(`earnings:${date}`, 60 * 60_000, async () =>
-    parseEarnings(JSON.parse(await text(`https://api.nasdaq.com/api/calendar/earnings?date=${date}`, fetcher))),
-  );
+  // Unofficial api.nasdaq.com calendar scraping has been removed for licensing compliance.
+  return [];
 }
 
-export async function fetchDividends(date: string, fetcher: typeof fetch = fetch): Promise<DividendEvent[]> {
+export async function fetchDividends(date: string, _fetcher: typeof fetch = fetch): Promise<DividendEvent[]> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("Date must be YYYY-MM-DD.");
-  return cached(`dividends:${date}`, 60 * 60_000, async () =>
-    parseDividends(JSON.parse(await text(`https://api.nasdaq.com/api/calendar/dividends?date=${date}`, fetcher))),
-  );
+  // Unofficial api.nasdaq.com calendar scraping has been removed for licensing compliance.
+  return [];
 }
 
 export async function fetchYields(fetcher: typeof fetch = fetch, now = new Date()): Promise<YieldCurve[]> {
@@ -374,7 +372,6 @@ export async function fetchYields(fetcher: typeof fetch = fetch, now = new Date(
 }
 
 export const EQUITY_MACRO_NEWS_FEEDS: { source: string; url: string }[] = [
-  { source: "Yahoo Finance", url: "https://finance.yahoo.com/news/rssindex" },
   { source: "MarketWatch", url: "https://feeds.content.dowjones.io/public/rss/mw_topstories" },
   { source: "CNBC Markets", url: "https://www.cnbc.com/id/100003114/device/rss/rss.html" },
   { source: "Investing.com", url: "https://www.investing.com/rss/news.rss" },

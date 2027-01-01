@@ -85,11 +85,11 @@ SOFTWARE.
 
 ## Added Open-Source Libraries & Public Feeds (AffenTerminal)
 
-- **fast-xml-parser** (MIT) — parses SEC EDGAR Form 4 ownership XML filings (`transactionCode="P"` open-market purchases).
-- **cheerio** (MIT) — structured HTML/XML parsing for OpenInsider clusters, Finviz valuation/analyst tables, and Maritime Logistics RSS feeds.
-- **yahoo-finance2** (MIT) — retrieves public Yahoo Finance `quoteSummary` valuation, recommendation trends, broker upgrade/downgrade history, and earnings surprises.
+- **fast-xml-parser** (MIT) — parses official SEC EDGAR Form 4 ownership XML filings (`transactionCode="P"` open-market purchases).
+- **cheerio** (MIT) — structured RSS/XML parsing for public Maritime Logistics & News RSS feeds.
 - **simple-statistics** (ISC) — statistical median valuation, regression slopes, Sortino downside deviation, Value-at-Risk (VaR 95%), and annualized volatility metrics.
 - **trading-signals** (MIT) — institutional technical momentum & volatility calculations (`RSI`, `ADX`, `ATR`, `BollingerBands`, `MACD`).
-- **technicalindicators** (MIT) — Money Flow Index (`MFI`), Williams %R, and automated Japanese candlestick reversal pattern detection (Hammer, Engulfing, Morning/Evening Star, Piercing Line, Tweezer Bottom, Dragonfly Doji, Shooting Star).
-- **d3-geo** (ISC), **topojson-client** (ISC), **world-atlas** (ISC, Natural Earth TopoJSON) — interactive offline vector basemap for the live OSINT Maritime Oil Tanker (Digitraffic Marine AIS, CC BY 4.0), Maritime Chokepoint Sea-State (Open-Meteo Marine, CC BY 4.0), Aviation Flightradar (`adsb.lol` + OpenSky Network public state vectors), and Maritime Logistics RSS advisories.
-- **Keyless Public Macro & Fundamental Feeds** — FRED CSV series (`FEDFUNDS`, `T10Y2Y`, `BAMLH0A0HYM2`, `VIXCLS`, `DCOILWTICO`), Alternative.me Crypto Fear & Greed Index, Nasdaq Public Analyst Ratings API, SEC EDGAR XBRL `companyfacts`, TradingView Public Scanner, OpenInsider, and Finviz.
+- **technicalindicators** (MIT) — Money Flow Index (`MFI`), Williams %R, and automated Japanese candlestick reversal pattern detection.
+- **d3-geo** (ISC), **topojson-client** (ISC), **world-atlas** (ISC, Natural Earth TopoJSON) — interactive offline vector basemap for live OSINT Maritime Oil Tanker (Digitraffic Marine AIS, CC BY 4.0), Maritime Chokepoint Sea-State (Open-Meteo Marine, CC BY 4.0), Aviation Flightradar (`adsb.lol` + OpenSky Network public state vectors), and Maritime Logistics RSS advisories.
+- **Official Public & Keyless Data Feeds** — Binance, Bybit, Kraken, Hyperliquid, and Deribit Public market APIs; FRED CSV series; European Central Bank reference rates via Frankfurter (`api.frankfurter.dev`, MIT); U.S. Treasury daily yield curve XML; SEC EDGAR XBRL `companyfacts` & Form 4 filings; Alternative.me Crypto Fear & Greed Index; Polymarket public API.
+- **User-Supplied BYOK Data APIs** — Alpaca Markets (US IEX/SIP equities & options snapshots) and Twelve Data (EU/Xetra/Global equities, ETFs, indices, FX) using credentials supplied directly by the end user.

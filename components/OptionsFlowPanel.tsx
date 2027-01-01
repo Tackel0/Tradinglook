@@ -624,12 +624,27 @@ export function OptionsFlowPanel({
           ))}
         </div>
         <span className="options-source-pill">
-          {data ? data.source : "Yahoo Finance / Nasdaq / Deribit · Kostenlos ohne API-Key"}
+          {data ? data.source : "Deribit Public (Krypto, ohne Key) · Alpaca API (US-Aktien BYOK)"}
         </span>
       </div>
 
       {loading && !data && <p role="status">Lade Optionskette, Put/Call Walls &amp; GEX für {ticker}…</p>}
-      {error && !data && <p role="status">{error}</p>}
+      {error && !data && (
+        <div role="status" className="options-byok-notice">
+          <p>{error}</p>
+          <button
+            type="button"
+            className="button primary small"
+            onClick={() => {
+              void import("@/stores/useAlpacaStore").then(({ useAlpacaStore }) => {
+                useAlpacaStore.getState().openModal("alpaca");
+              });
+            }}
+          >
+            Alpaca API-Key verbinden (kostenlos)
+          </button>
+        </div>
+      )}
 
       {data && (
         <>

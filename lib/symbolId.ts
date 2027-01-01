@@ -115,16 +115,27 @@ export function spotQuoteCurrency(symbol: string): string {
 
 const YAHOO_TYPES: Record<string, InstrumentType> = {
   EQUITY: "stock",
+  "COMMON STOCK": "stock",
+  "PREFERRED STOCK": "stock",
+  "DEPOSITARY RECEIPT": "stock",
+  "AMERICAN DEPOSITARY RECEIPT": "stock",
+  "GLOBAL DEPOSITARY RECEIPT": "stock",
   ETF: "etf",
+  "EXCHANGE TRADED FUND": "etf",
   MUTUALFUND: "etf",
+  "MUTUAL FUND": "etf",
   INDEX: "index",
   CURRENCY: "forex",
+  "PHYSICAL CURRENCY": "forex",
+  FOREX: "forex",
   FUTURE: "future",
+  COMMODITY: "future",
   CRYPTOCURRENCY: "crypto",
+  "DIGITAL CURRENCY": "crypto",
 };
 
 export function instrumentType(quoteType: string | undefined): InstrumentType {
-  return YAHOO_TYPES[(quoteType ?? "").toUpperCase()] ?? "other";
+  return YAHOO_TYPES[(quoteType ?? "").trim().toUpperCase()] ?? "other";
 }
 
 /** Label for headers and tables: Binance pairs stay as written, other venues lose their prefix. */

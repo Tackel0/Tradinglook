@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { resolveOptionsTarget, type OptionsAnalytics } from "@/lib/market/optionsAnalytics";
+import { alpacaCredentials, hasAlpacaCredentials, useAlpacaStore } from "@/stores/useAlpacaStore";
 
 const CLIENT_TTL_MS = 90_000;
 const CLIENT_TIMEOUT_MS = 15_000;
@@ -15,10 +16,12 @@ export async function fetchOptionsChain(
   const target = resolveOptionsTarget(symbol);
   if (!target) {
     throw new Error(
-      "Optionsketten ohne API-Key werden für US-Aktien/ETFs/Indizes (z. B. SPY, QQQ, NVDA, AAPL, TSLA) sowie BTC, ETH & SOL unterstützt.",
+      "Optionsketten werden für BTC, ETH & SOL (Deribit Public — ohne API-Key) sowie für US-Aktien/ETFs (mit Alpaca BYOK) unterstützt.",
     );
   }
-  const key = `${target.assetClass}:${target.ticker}:${expiry}`;
+  const creds = target.assetClass !== "crypto" && hasAlpacaCredentials() ? alpacaCredentials() : null;
+  const authTag = creds ? ":byok" : "";
+  const key = `${target.assetClass}:${target.ticker}:${expiry}${authTag}`;
   const now = Date.now();
   const cached = clientCache.get(key);
   if (!force && cached && now - cached.at < CLIENT_TTL_MS) {
@@ -29,12 +32,17 @@ export async function fetchOptionsChain(
   if (existing) return existing;
 
   const qs = new URLSearchParams({ symbol: target.ticker, expiry });
+  const headers: Record<string, string> = {};
+  if (creds) {
+    headers["X-Alpaca-Key"] = creds.key;
+    headers["X-Alpaca-Secret"] = creds.secret;
+  }
   const promise: Promise<OptionsAnalytics> = (async () => {
     const signal =
       typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
         ? AbortSignal.timeout(CLIENT_TIMEOUT_MS)
         : undefined;
-    const res = await fetch(`/api/options-chain?${qs}`, { cache: "no-store", signal });
+    const res = await fetch(`/api/options-chain?${qs}`, { cache: "no-store", headers, signal });
     const body = (await res.json().catch(() => null)) as (OptionsAnalytics & { error?: string }) | { error?: string } | null;
     if (!res.ok || !body || typeof body.error === "string" || !("ticker" in body)) {
       throw new Error(body?.error || "Optionsdaten vorübergehend nicht verfügbar.");
@@ -58,7 +66,9 @@ export async function fetchOptionsChain(
 
 export function useOptionsChain(symbol: string, expiry = "near", enabled = true) {
   const target = resolveOptionsTarget(symbol);
-  const key = enabled && target ? `${target.assetClass}:${target.ticker}:${expiry}` : "";
+  const alpacaEnabled = useAlpacaStore((s) => s.enabled);
+  const authTag = target && target.assetClass !== "crypto" && alpacaEnabled ? ":byok" : "";
+  const key = enabled && target ? `${target.assetClass}:${target.ticker}:${expiry}${authTag}` : "";
   const mountedRef = useRef(true);
   const seqRef = useRef(0);
 
@@ -85,7 +95,7 @@ export function useOptionsChain(symbol: string, expiry = "near", enabled = true)
   const load = useCallback(
     async (force = false) => {
       if (!enabled || !target) return;
-      const reqKey = `${target.assetClass}:${target.ticker}:${expiry}`;
+      const reqKey = `${target.assetClass}:${target.ticker}:${expiry}${authTag}`;
       const seq = ++seqRef.current;
       setState((prev) => ({
         key: reqKey,

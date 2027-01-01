@@ -30,7 +30,6 @@
     "trading-signals": "^8.4.0",
     "web-push": "3.6.7",
     "world-atlas": "^2.0.2",
-    "yahoo-finance2": "^4.0.6",
     "zustand": "^5.0.8"
   },
   "devDependencies": {

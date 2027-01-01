@@ -125,31 +125,16 @@ describe("Macro, sentiment, Nasdaq analyst & true historical XBRL P/E sources", 
           { status: 200 },
         );
       }
-      if (url.includes("query1.finance.yahoo.com")) {
-        const ts2022 = Math.floor(Date.parse("2022-12-31T00:00:00Z") / 1000);
-        const ts2023 = Math.floor(Date.parse("2023-12-31T00:00:00Z") / 1000);
-        const ts2024 = Math.floor(Date.parse("2024-12-31T00:00:00Z") / 1000);
+      if (url.includes("api.twelvedata.com/time_series")) {
         return new Response(
           JSON.stringify({
-            chart: {
-              result: [
-                {
-                  meta: { symbol: "TEST", regularMarketPrice: 120 },
-                  timestamp: [ts2022, ts2023, ts2024],
-                  indicators: {
-                    quote: [
-                      {
-                        open: [100, 145, 195],
-                        high: [105, 155, 205],
-                        low: [95, 140, 190],
-                        close: [100, 150, 200], // P/Es = 20.0, 25.0, 25.0 -> median = 25.0
-                        volume: [1e6, 1e6, 1e6],
-                      },
-                    ],
-                  },
-                },
-              ],
-            },
+            meta: { symbol: "TEST", interval: "1month", currency: "USD", exchange: "NASDAQ", exchange_timezone: "America/New_York", type: "Common Stock" },
+            values: [
+              { datetime: "2024-12-31", open: "195", high: "205", low: "190", close: "200", volume: "1000000" },
+              { datetime: "2023-12-31", open: "145", high: "155", low: "140", close: "150", volume: "1000000" },
+              { datetime: "2022-12-31", open: "100", high: "105", low: "95", close: "100", volume: "1000000" },
+            ],
+            status: "ok",
           }),
           { status: 200 },
         );
@@ -157,7 +142,9 @@ describe("Macro, sentiment, Nasdaq analyst & true historical XBRL P/E sources", 
       return new Response("", { status: 404 });
     };
 
-    const res = await fetchTrueHistoricalMedianPe("TEST", "0000320193", 120, 20, mockFetcher);
+    const res = await fetchTrueHistoricalMedianPe("TEST", "0000320193", 120, 20, mockFetcher, undefined, undefined, {
+      twelveDataKey: "td_test_key_12345678",
+    });
     expect(res).toEqual({
       historicalMedianPe: 25.0,
       peVsHistoryPct: -20.0,
@@ -335,35 +322,18 @@ describe("Macro, sentiment, Nasdaq analyst & true historical XBRL P/E sources", 
           { status: 200 },
         );
       }
-      if (url.includes("query1.finance.yahoo.com")) {
-        const points = [
-          { ts: Date.parse("2022-01-30T00:00:00Z") / 1000, close: 24.5 },
-          { ts: Date.parse("2023-01-29T00:00:00Z") / 1000, close: 19.5 },
-          { ts: Date.parse("2024-01-28T00:00:00Z") / 1000, close: 61.5 },
-          { ts: Date.parse("2025-01-26T00:00:00Z") / 1000, close: 120.0 },
-          { ts: Date.parse("2026-01-25T00:00:00Z") / 1000, close: 185.0 },
-        ];
+      if (url.includes("api.twelvedata.com/time_series")) {
         return new Response(
           JSON.stringify({
-            chart: {
-              result: [
-                {
-                  meta: { regularMarketPrice: 185 },
-                  timestamp: points.map((p) => p.ts),
-                  indicators: {
-                    quote: [
-                      {
-                        open: points.map((p) => p.close),
-                        high: points.map((p) => p.close),
-                        low: points.map((p) => p.close),
-                        close: points.map((p) => p.close),
-                        volume: points.map(() => 1e6),
-                      },
-                    ],
-                  },
-                },
-              ],
-            },
+            meta: { symbol: "NVDA", interval: "1month", currency: "USD", exchange: "NASDAQ", exchange_timezone: "America/New_York", type: "Common Stock" },
+            values: [
+              { datetime: "2026-01-25", open: "185", high: "185", low: "185", close: "185", volume: "1000000" },
+              { datetime: "2025-01-26", open: "120", high: "120", low: "120", close: "120", volume: "1000000" },
+              { datetime: "2024-01-28", open: "61.5", high: "61.5", low: "61.5", close: "61.5", volume: "1000000" },
+              { datetime: "2023-01-29", open: "19.5", high: "19.5", low: "19.5", close: "19.5", volume: "1000000" },
+              { datetime: "2022-01-30", open: "24.5", high: "24.5", low: "24.5", close: "24.5", volume: "1000000" },
+            ],
+            status: "ok",
           }),
           { status: 200 },
         );
@@ -371,7 +341,9 @@ describe("Macro, sentiment, Nasdaq analyst & true historical XBRL P/E sources", 
       return new Response("", { status: 404 });
     };
 
-    const res = await fetchTrueHistoricalMedianPe("NVDA", "0001045810", 185, 35, mockFetcher);
+    const res = await fetchTrueHistoricalMedianPe("NVDA", "0001045810", 185, 35, mockFetcher, undefined, undefined, {
+      twelveDataKey: "td_test_key_12345678",
+    });
     // Split-consistent years (2023: 19.5/0.17=114.7, 2024: 61.5/1.19=51.7, 2025: 120/2.94=40.8, 2026: 185/4.9=37.8) => median ~46.3 (NOT ~10 or >140)
     expect(res).not.toBeNull();
     expect(res!.historicalMedianPe!).toBeGreaterThan(40);

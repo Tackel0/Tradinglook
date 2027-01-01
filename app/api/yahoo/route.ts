@@ -1,18 +1,34 @@
 import { NextRequest, NextResponse } from "next/server";
 import { logError } from "@/lib/server/logger";
-import { yahooChart, yahooSearch, yahooSpark, YahooValidationError } from "@/lib/server/yahoo";
+import {
+  ByokRequiredError,
+  yahooChart,
+  yahooSearch,
+  yahooSpark,
+  YahooValidationError,
+  type EquityByokContext,
+} from "@/lib/server/yahoo";
 
 export const dynamic = "force-dynamic";
 
+function readByokHeaders(request: NextRequest): EquityByokContext {
+  return {
+    twelveDataKey: request.headers.get("x-twelvedata-api-key")?.trim() || undefined,
+    alpacaKey: request.headers.get("x-alpaca-key")?.trim() || undefined,
+    alpacaSecret: request.headers.get("x-alpaca-secret")?.trim() || undefined,
+  };
+}
+
 /**
- * Yahoo Finance proxy for stocks, ETFs, indices, forex and futures:
- *   ?kind=chart&symbol=AAPL&interval=15m&period1=<s>&period2=<s>&extended=1
- *   ?kind=spark&symbols=AAPL,MSFT      (latest prices, up to 20)
- *   ?kind=search&q=apple
+ * Legal BYOK equity proxy (Twelve Data for global/EU/US, Alpaca IEX for US stocks):
+ *   ?kind=chart&symbol=SAP.DE&interval=15m&period1=<s>&period2=<s>&extended=1
+ *   ?kind=spark&symbols=AAPL,SAP.DE
+ *   ?kind=search&q=sap
  */
 export async function GET(request: NextRequest) {
   const q = request.nextUrl.searchParams;
   const kind = q.get("kind");
+  const byok = readByokHeaders(request);
   try {
     switch (kind) {
       case "chart": {
@@ -34,13 +50,17 @@ export async function GET(request: NextRequest) {
         if (rawExtended !== null && rawExtended !== "" && rawExtended !== "0" && rawExtended !== "1") {
           return NextResponse.json({ error: "Invalid extended flag." }, { status: 400 });
         }
-        const chart = await yahooChart({
-          ticker: (q.get("symbol") ?? "").toUpperCase(),
-          interval: q.get("interval") ?? "",
-          period1,
-          period2,
-          extended: rawExtended === "1",
-        });
+        const chart = await yahooChart(
+          {
+            ticker: (q.get("symbol") ?? "").toUpperCase(),
+            interval: q.get("interval") ?? "",
+            period1,
+            period2,
+            extended: rawExtended === "1",
+          },
+          fetch,
+          byok,
+        );
         return NextResponse.json({
           meta: chart.meta,
           rows: chart.bars.map((b) => [b.time, b.open, b.high, b.low, b.close, b.volume]),
@@ -57,7 +77,7 @@ export async function GET(request: NextRequest) {
           return NextResponse.json({ error: "Symbols list too long." }, { status: 400 });
         }
         return NextResponse.json({
-          quotes: await yahooSpark(symbols.toUpperCase().split(",")),
+          quotes: await yahooSpark(symbols.toUpperCase().split(","), fetch, byok),
         });
       }
       case "search": {
@@ -65,7 +85,7 @@ export async function GET(request: NextRequest) {
         if (query.trim().length > 128) {
           return NextResponse.json({ error: "Search query too long." }, { status: 400 });
         }
-        return NextResponse.json({ hits: await yahooSearch(query) });
+        return NextResponse.json({ hits: await yahooSearch(query, fetch, byok) });
       }
       default:
         return NextResponse.json({ error: "Unknown request." }, { status: 400 });
@@ -74,7 +94,16 @@ export async function GET(request: NextRequest) {
     if (error instanceof YahooValidationError) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
+    if (error instanceof ByokRequiredError) {
+      return NextResponse.json(
+        { error: error.message, byokRequired: true },
+        { status: 401 },
+      );
+    }
     logError("api.yahoo.error", error, { kind });
-    return NextResponse.json({ error: "Yahoo Finance is unavailable." }, { status: 503 });
+    return NextResponse.json(
+      { error: "Marktdaten-Anbieter ist aktuell nicht erreichbar." },
+      { status: 503 },
+    );
   }
 }

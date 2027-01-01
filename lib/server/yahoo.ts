@@ -1,70 +1,56 @@
-import {
-  parseChart,
-  parseSearch,
-  parseSpark,
-  type YahooChart,
-  type YahooQuote,
-  type YahooSearchHit,
+import type { OHLCV } from "@/types/trading";
+import type {
+  YahooChart,
+  YahooQuote,
+  YahooSearchHit,
 } from "@/lib/market/yahoo";
-import { isYahooTicker } from "@/lib/symbolId";
+import { POPULAR, POPULAR_BY_EXCHANGE } from "@/lib/markets";
+import { expandSearchAliases } from "@/lib/market/symbolAliases";
+import { IEX_TICKER, instrumentType, isYahooTicker, type InstrumentType } from "@/lib/symbolId";
+import {
+  twelveDataChart,
+  twelveDataQuotes,
+  twelveDataSearch,
+  validTwelveDataKey,
+} from "./twelvedata";
 
-const HOSTS = ["https://query1.finance.yahoo.com", "https://query2.finance.yahoo.com"];
-const HEADERS = { "user-agent": "Mozilla/5.0 (compatible; affentrader/1.0)", accept: "application/json" };
-export const YAHOO_INTERVALS = ["1m", "2m", "5m", "15m", "30m", "60m", "90m", "1h", "1d", "5d", "1wk", "1mo", "3mo"];
+export const YAHOO_INTERVALS = [
+  "1m",
+  "2m",
+  "5m",
+  "15m",
+  "30m",
+  "60m",
+  "90m",
+  "1h",
+  "1d",
+  "5d",
+  "1wk",
+  "1mo",
+  "3mo",
+];
 const MAX_SPAN_SECONDS = 60 * 365 * 86_400;
 
-const cache = new Map<string, { at: number; value: unknown }>();
-const inflight = new Map<string, Promise<unknown>>();
-function remember<T>(key: string, ttl: number, value: T): T {
-  cache.set(key, { at: Date.now(), value });
-  if (cache.size > 300) cache.delete(cache.keys().next().value!);
-  return value;
-}
-function recall<T>(key: string, ttl: number): T | undefined {
-  const hit = cache.get(key);
-  return hit && Date.now() - hit.at < ttl ? (hit.value as T) : undefined;
-}
-async function coalesce<T>(key: string, task: () => Promise<T>): Promise<T> {
-  const existing = inflight.get(key) as Promise<T> | undefined;
-  if (existing) return existing;
-  const promise = task();
-  inflight.set(key, promise);
-  try {
-    return await promise;
-  } finally {
-    inflight.delete(key);
-  }
-}
-export function clearYahooCache() {
-  cache.clear();
-  inflight.clear();
-}
-
-async function getJson(path: string, fetcher: typeof fetch): Promise<unknown> {
-  let last: unknown;
-  for (const host of HOSTS) {
-    try {
-      const response = await fetcher(`${host}${path}`, {
-        headers: HEADERS,
-        signal: AbortSignal.timeout(12_000),
-        cache: "no-store",
-      });
-      if (response.ok) return await response.json();
-      // Yahoo answers unknown symbols with 404 plus a JSON error body.
-      if (response.status === 404) {
-        const body = await response.json().catch(() => null);
-        return body ?? { chart: { error: { description: "Symbol not found." } } };
-      }
-      await response.body?.cancel().catch(() => {});
-      last = new Error(`Yahoo Finance responded with HTTP ${response.status}`);
-    } catch (error) {
-      last = error;
-    }
-  }
-  throw last instanceof Error ? last : new Error("Yahoo Finance is unavailable.");
+export interface EquityByokContext {
+  twelveDataKey?: string;
+  alpacaKey?: string;
+  alpacaSecret?: string;
 }
 
 export class YahooValidationError extends Error {}
+
+export class ByokRequiredError extends Error {
+  readonly byokRequired = true;
+  constructor(
+    message = "Für klassische Börsen-Aktien & Indizes bitte kostenlosen Twelve-Data- oder Alpaca-Key verbinden (Menü → Market data connections) oder eine tokenisierte Aktie ohne Key öffnen.",
+  ) {
+    super(message);
+  }
+}
+
+export function clearYahooCache() {
+  // No Yahoo cache retained — all non-tokenized equity calls run strictly via user BYOK keys.
+}
 
 export interface ChartRequest {
   ticker: string;
@@ -83,57 +69,217 @@ export function validateChartRequest(r: ChartRequest, now = Date.now() / 1000): 
   if (r.period2 > now + 2 * 86_400) throw new YahooValidationError("Time window is in the future.");
 }
 
-export async function yahooChart(r: ChartRequest, fetcher: typeof fetch = fetch): Promise<YahooChart> {
-  validateChartRequest(r);
-  const key = `chart:${JSON.stringify(r)}`;
-  const hit = recall<YahooChart>(key, 15_000);
-  if (hit) return hit;
-  return coalesce(key, async () => {
-    const daily = ["1d", "5d", "1wk", "1mo", "3mo"].includes(r.interval);
-    const params = new URLSearchParams({
-      interval: r.interval,
-      period1: String(Math.floor(r.period1)),
-      period2: String(Math.floor(r.period2)),
-      includePrePost: String(r.extended && !daily),
-      events: daily ? "div|split" : "",
-    });
-    if (!daily) params.delete("events");
-    const json = await getJson(`/v8/finance/chart/${encodeURIComponent(r.ticker)}?${params}`, fetcher);
-    return remember(key, 15_000, parseChart(json));
-  });
+function alpacaInterval(interval: string): string {
+  switch (interval) {
+    case "1m":
+      return "1Min";
+    case "2m":
+    case "5m":
+      return "5Min";
+    case "15m":
+      return "15Min";
+    case "30m":
+      return "30Min";
+    case "60m":
+    case "90m":
+    case "1h":
+      return "1Hour";
+    case "1wk":
+      return "1Week";
+    case "1mo":
+    case "3mo":
+      return "1Month";
+    default:
+      return "1Day";
+  }
 }
 
-const SPARK_BATCH = 20;
+async function fetchAlpacaByokChart(
+  r: ChartRequest,
+  alpacaKey: string,
+  alpacaSecret: string,
+  fetcher: typeof fetch,
+): Promise<YahooChart> {
+  const ticker = r.ticker.trim().toUpperCase();
+  const params = new URLSearchParams({
+    timeframe: alpacaInterval(r.interval),
+    start: new Date(Math.max(0, r.period1) * 1000).toISOString(),
+    end: new Date(Math.max(0, r.period2) * 1000).toISOString(),
+    limit: "10000",
+    feed: "iex",
+    adjustment: "raw",
+  });
+  const res = await fetcher(
+    `https://data.alpaca.markets/v2/stocks/${encodeURIComponent(ticker)}/bars?${params.toString()}`,
+    {
+      headers: {
+        "APCA-API-KEY-ID": alpacaKey.trim(),
+        "APCA-API-SECRET-KEY": alpacaSecret.trim(),
+        Accept: "application/json",
+      },
+      signal: AbortSignal.timeout(12_000),
+      cache: "no-store",
+    },
+  );
+  if (!res.ok) {
+    throw new Error(`Alpaca Market Data HTTP ${res.status}`);
+  }
+  const json = (await res.json()) as {
+    bars?: Array<{ t: string; o: number; h: number; l: number; c: number; v: number }>;
+  };
+  const bars: OHLCV[] = [];
+  for (const b of json.bars ?? []) {
+    const time = Date.parse(b.t);
+    if (!Number.isFinite(time) || !Number.isFinite(b.c)) continue;
+    bars.push({
+      time,
+      open: b.o,
+      high: b.h,
+      low: b.l,
+      close: b.c,
+      volume: Number.isFinite(b.v) ? b.v : 0,
+    });
+  }
+  bars.sort((a, b) => a.time - b.time);
+  const last = bars.at(-1);
+  const prev = bars.length >= 2 ? bars[bars.length - 2] : last;
+  return {
+    meta: {
+      symbol: ticker,
+      name: ticker,
+      exchange: "Alpaca IEX",
+      currency: "USD",
+      type: instrumentType("EQUITY"),
+      timezone: "America/New_York",
+      price: last?.close ?? Number.NaN,
+      previousClose: prev?.close ?? Number.NaN,
+      dayHigh: last?.high ?? Number.NaN,
+      dayLow: last?.low ?? Number.NaN,
+      volume: last?.volume ?? 0,
+      time: last?.time ?? Date.now(),
+      gmtOffset: 0,
+    },
+    bars,
+    adjClose: bars.map(() => null),
+    events: { dividends: [], splits: [] },
+  };
+}
 
-export async function yahooSpark(tickers: string[], fetcher: typeof fetch = fetch): Promise<Record<string, YahooQuote>> {
+function resolveByok(byok?: EquityByokContext): EquityByokContext {
+  const envTd = process.env.AFFENTRADER_TWELVEDATA_API_KEY?.trim() || undefined;
+  return {
+    twelveDataKey: byok?.twelveDataKey?.trim() || envTd,
+    alpacaKey: byok?.alpacaKey?.trim() || undefined,
+    alpacaSecret: byok?.alpacaSecret?.trim() || undefined,
+  };
+}
+
+/**
+ * Loads non-tokenized equity / index / FX bars strictly via legal user BYOK keys
+ * (Twelve Data for global/EU/US or Alpaca IEX for US stocks). Unlicensed Yahoo Finance
+ * scraping has been completely removed.
+ */
+const chartInflight = new Map<string, Promise<YahooChart>>();
+
+export async function yahooChart(
+  r: ChartRequest,
+  fetcher: typeof fetch = fetch,
+  byok?: EquityByokContext,
+): Promise<YahooChart> {
+  validateChartRequest(r);
+  const creds = resolveByok(byok);
+  const keyTag = creds.twelveDataKey
+    ? `td:${creds.twelveDataKey.slice(-6)}`
+    : creds.alpacaKey
+      ? `ap:${creds.alpacaKey.slice(-6)}`
+      : "";
+  if (!keyTag) throw new ByokRequiredError();
+
+  const dedupKey = `${keyTag}:${r.ticker.trim().toUpperCase()}:${r.interval}:${r.period1}:${r.period2}:${r.extended ? 1 : 0}`;
+  const existing = chartInflight.get(dedupKey);
+  if (existing) return existing;
+
+  const run = async (): Promise<YahooChart> => {
+    if (validTwelveDataKey(creds.twelveDataKey)) {
+      return twelveDataChart(
+        { ticker: r.ticker, interval: r.interval, period1: r.period1, period2: r.period2 },
+        creds.twelveDataKey,
+        fetcher,
+      );
+    }
+    if (creds.alpacaKey && creds.alpacaSecret && IEX_TICKER.test(r.ticker.trim().toUpperCase())) {
+      return fetchAlpacaByokChart(r, creds.alpacaKey, creds.alpacaSecret, fetcher);
+    }
+    throw new ByokRequiredError();
+  };
+
+  const promise = run().finally(() => {
+    if (chartInflight.get(dedupKey) === promise) chartInflight.delete(dedupKey);
+  });
+  chartInflight.set(dedupKey, promise);
+  return promise;
+}
+
+export async function yahooSpark(
+  tickers: string[],
+  fetcher: typeof fetch = fetch,
+  byok?: EquityByokContext,
+): Promise<Record<string, YahooQuote>> {
   const valid = [...new Set(tickers)].filter(isYahooTicker);
   if (!valid.length) return {};
-  const merged: Record<string, YahooQuote> = {};
-  for (let i = 0; i < valid.length; i += SPARK_BATCH) {
-    const chunk = valid.slice(i, i + SPARK_BATCH);
-    const key = `spark:${chunk.join(",")}`;
-    const hit = recall<Record<string, YahooQuote>>(key, 5_000);
-    if (hit) {
-      Object.assign(merged, hit);
-      continue;
-    }
-    const parsed = await coalesce(key, async () => {
-      const params = new URLSearchParams({ symbols: chunk.join(","), range: "1d", interval: "5m" });
-      return remember(key, 5_000, parseSpark(await getJson(`/v8/finance/spark?${params}`, fetcher)));
-    });
-    Object.assign(merged, parsed);
+  const creds = resolveByok(byok);
+  if (validTwelveDataKey(creds.twelveDataKey)) {
+    return twelveDataQuotes(valid, creds.twelveDataKey, fetcher);
   }
-  return merged;
+  return {};
 }
 
-export async function yahooSearch(query: string, fetcher: typeof fetch = fetch): Promise<YahooSearchHit[]> {
+export async function yahooSearch(
+  query: string,
+  fetcher: typeof fetch = fetch,
+  byok?: EquityByokContext,
+): Promise<YahooSearchHit[]> {
   const q = query.trim().slice(0, 40);
   if (!q) return [];
-  const key = `search:${q.toLowerCase()}`;
-  const hit = recall<YahooSearchHit[]>(key, 300_000);
-  if (hit) return hit;
-  return coalesce(key, async () => {
-    const params = new URLSearchParams({ q, quotesCount: "15", newsCount: "0" });
-    return remember(key, 300_000, parseSearch(await getJson(`/v1/finance/search?${params}`, fetcher)));
-  });
+  const creds = resolveByok(byok);
+  if (validTwelveDataKey(creds.twelveDataKey)) {
+    try {
+      return await twelveDataSearch(q, creds.twelveDataKey, fetcher);
+    } catch {
+      // Fall back to curated local alias catalog below
+    }
+  }
+  const needle = q.toLowerCase();
+  const { canonicalTickers, aliasTerms } = expandSearchAliases(q);
+  const expandedSet = new Set([...canonicalTickers, ...aliasTerms].map((t) => t.toLowerCase()));
+  const hits: YahooSearchHit[] = [];
+  const seen = new Set<string>();
+  const candidates: Array<{ ticker: string; name: string; exchange: string; type: InstrumentType }> = [
+    ...(Object.entries(POPULAR) as Array<[InstrumentType, typeof POPULAR.stock]>).flatMap(([type, list]) =>
+      list.map((entry) => ({ ticker: entry.ticker, name: entry.name, exchange: entry.exchange, type })),
+    ),
+    ...Object.values(POPULAR_BY_EXCHANGE)
+      .flat()
+      .map((entry) => ({ ticker: entry.ticker, name: entry.name, exchange: entry.exchange, type: "stock" as InstrumentType })),
+  ];
+  for (const entry of candidates) {
+    const ticker = entry.ticker.replace(/^YF:/i, "");
+    const tLow = ticker.toLowerCase();
+    const baseLow = ticker.replace(/\.[a-z]+$/i, "").toLowerCase();
+    const match =
+      tLow.includes(needle) ||
+      entry.name.toLowerCase().includes(needle) ||
+      expandedSet.has(baseLow) ||
+      expandedSet.has(tLow);
+    if (!match || seen.has(ticker)) continue;
+    seen.add(ticker);
+    hits.push({
+      symbol: ticker,
+      name: entry.name,
+      exchange: entry.exchange || (ticker.includes(".") ? "Global (BYOK)" : "US (BYOK)"),
+      type: entry.type,
+    });
+    if (hits.length >= 15) break;
+  }
+  return hits;
 }

@@ -739,9 +739,17 @@ describe("osintTelemetry, feeds, sync, library, and API route validation", () =>
     expect((await yahooGet(new NextRequest("http://localhost/api/yahoo?kind=chart&symbol=AAPL&interval=1d&period1=abc&period2=10"))).status).toBe(400);
     expect((await yahooGet(new NextRequest("http://localhost/api/yahoo?kind=chart&symbol=AAPL&interval=1d&period1=1&period2=2&extended=yes"))).status).toBe(400);
     expect((await yahooGet(new NextRequest("http://localhost/api/yahoo?kind=spark&symbols="))).status).toBe(400);
-    const yahooFail = await yahooGet(new NextRequest("http://localhost/api/yahoo?kind=chart&symbol=AAPL&interval=1d&period1=1700000000&period2=1700100000"));
+    const yahooNoByok = await yahooGet(new NextRequest("http://localhost/api/yahoo?kind=chart&symbol=AAPL&interval=1d&period1=1700000000&period2=1700100000"));
+    expect(yahooNoByok.status).toBe(401);
+    expect((await yahooNoByok.json()).byokRequired).toBe(true);
+
+    const yahooFail = await yahooGet(
+      new NextRequest("http://localhost/api/yahoo?kind=chart&symbol=AAPL&interval=1d&period1=1700000000&period2=1700100000", {
+        headers: { "X-TwelveData-Api-Key": "td_test_key_12345678" },
+      }),
+    );
     expect(yahooFail.status).toBe(503);
-    expect(await yahooFail.json()).toEqual({ error: "Yahoo Finance is unavailable." });
+    expect(await yahooFail.json()).toEqual({ error: "Marktdaten-Anbieter ist aktuell nicht erreichbar." });
 
     // Upstream errors containing validation substrings ('interval', 'not found', 'Invalid', 'window') must still return sanitized 503
     for (const trickyMsg of [
@@ -760,7 +768,9 @@ describe("osintTelemetry, feeds, sync, library, and API route validation", () =>
       expect(scrBody).not.toContain("internal.host");
 
       const yfTricky = await yahooGet(
-        new NextRequest("http://localhost/api/yahoo?kind=chart&symbol=AAPL&interval=1d&period1=1700000000&period2=1700100000"),
+        new NextRequest("http://localhost/api/yahoo?kind=chart&symbol=AAPL&interval=1d&period1=1700000000&period2=1700100000", {
+          headers: { "X-TwelveData-Api-Key": "td_test_key_12345678" },
+        }),
       );
       expect(yfTricky.status).toBe(503);
       const yfBody = JSON.stringify(await yfTricky.json());

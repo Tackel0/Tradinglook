@@ -51,7 +51,9 @@ describe("legal pages and Impressum env configuration", () => {
     expect(impressumHtml).not.toContain("tel:+49301234567");
     expect(impressumHtml).not.toContain("Telefon:");
     expect(impressumHtml).toContain("href=\"mailto:kontakt@example.test\"");
-    expect(impressumHtml).toContain("<details class=\"addr\">");
+    expect(impressumHtml).toContain("<address>Musterstraße 1");
+    expect(impressumHtml).not.toContain("<details class=\"addr\">");
+    expect(impressumHtml).toContain("GNU AGPL v3.0");
     expect(impressumHtml).toContain("<details class=\"more\">");
     expect(impressumHtml).not.toContain("class=\"callout\"");
     expect(impressumHtml).not.toContain("<script>");
@@ -60,6 +62,9 @@ describe("legal pages and Impressum env configuration", () => {
     expect(privacyHtml).toContain("Datenschutzerklärung");
     expect(privacyHtml).toContain("Musterstadt");
     expect(privacyHtml).toContain("Germany West Central");
+    expect(privacyHtml).toContain("Twelve Data");
+    expect(privacyHtml).not.toContain("Yahoo Finance");
+    expect(privacyHtml).not.toContain("TradingView");
     expect(privacyHtml).not.toContain("<script>");
   });
 

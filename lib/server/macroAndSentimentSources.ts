@@ -227,47 +227,16 @@ const historicalPeCache = new Map<
   { expiresAt: number; value: { historicalMedianPe: number | null; peVsHistoryPct: number | null } | null }
 >();
 
+/**
+ * Legacy compatibility stub: `api.nasdaq.com` is an undocumented private website API
+ * and has been removed for licensing compliance.
+ */
 export async function fetchNasdaqAnalystData(
-  ticker: string,
-  fetcher: typeof fetch = fetch,
-  now = Date.now(),
+  _ticker: string,
+  _fetcher: typeof fetch = fetch,
+  _now = Date.now(),
 ): Promise<NasdaqAnalystSummary | null> {
-  const clean = ticker.replace(/\.[A-Z]+$/, "").trim().toUpperCase();
-  if (!clean || ticker.includes(".")) return null;
-  const cached = nasdaqAnalystCache.get(clean);
-  if (cached && cached.expiresAt > now) return cached.value;
-
-  const headers = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36",
-    Accept: "application/json",
-    Origin: "https://www.nasdaq.com",
-    Referer: "https://www.nasdaq.com/",
-  };
-
-  try {
-    const [rRes, tRes] = await Promise.all([
-      fetcher(`https://api.nasdaq.com/api/analyst/${encodeURIComponent(clean)}/ratings`, {
-        headers,
-        signal: AbortSignal.timeout(4_500),
-      }),
-      fetcher(`https://api.nasdaq.com/api/analyst/${encodeURIComponent(clean)}/targetprice`, {
-        headers,
-        signal: AbortSignal.timeout(4_500),
-      }),
-    ]);
-    const rJson = rRes.ok ? await rRes.json().catch(() => null) : null;
-    const tJson = tRes.ok ? await tRes.json().catch(() => null) : null;
-    const value = parseNasdaqAnalystRatings(clean, rJson, tJson);
-    const ttl = rRes.ok || tRes.ok ? 3_600_000 : 300_000;
-    setBoundedCache(nasdaqAnalystCache, clean, { expiresAt: now + ttl, value }, 250);
-    return value;
-  } catch (error) {
-    const aborted = error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError");
-    if (!aborted) {
-      setBoundedCache(nasdaqAnalystCache, clean, { expiresAt: now + 300_000, value: null }, 250);
-    }
-    return null;
-  }
+  return null;
 }
 
 interface XbrlFactItem {
@@ -294,6 +263,7 @@ export async function fetchTrueHistoricalMedianPe(
   fetcher: typeof fetch = fetch,
   nowSec = Math.floor(Date.now() / 1000),
   signal?: AbortSignal,
+  byok?: import("./yahoo").EquityByokContext,
 ): Promise<{ historicalMedianPe: number | null; peVsHistoryPct: number | null } | null> {
   const cleanTicker = ticker.trim().toUpperCase();
   const cacheKey = `${cleanTicker}:${cik ?? ""}:${currentForwardPe ?? ""}`;
@@ -315,6 +285,7 @@ export async function fetchTrueHistoricalMedianPe(
       yahooChart(
         { ticker, interval: "1mo", period1: nowSec - 6 * 365 * 86_400, period2: nowSec, extended: false },
         fetcher,
+        byok,
       ),
     ]);
 
@@ -427,16 +398,13 @@ const FRED_SERIES: Array<{ id: string; label: string; unit: string }> = [
   { id: "DCOILWTICO", label: "WTI Crude Spot", unit: "$" },
 ];
 
-const CROSS_ASSETS: Array<{ ticker: string; symbol: string; label: string }> = [
-  { ticker: "^GSPC", symbol: "YF:^GSPC", label: "S&P 500" },
-  { ticker: "^IXIC", symbol: "YF:^IXIC", label: "NASDAQ" },
-  { ticker: "^GDAXI", symbol: "YF:^GDAXI", label: "DAX 40" },
-  { ticker: "^VIX", symbol: "YF:^VIX", label: "VIX" },
-  { ticker: "^TNX", symbol: "YF:^TNX", label: "US 10Y" },
-  { ticker: "BZ=F", symbol: "YF:BZ=F", label: "Brent Oil" },
-  { ticker: "CL=F", symbol: "YF:CL=F", label: "WTI Oil" },
-  { ticker: "GC=F", symbol: "YF:GC=F", label: "Gold" },
-  { ticker: "BTC-USD", symbol: "BTCUSDT", label: "Bitcoin" },
+const FRED_CROSS_ASSETS: Array<{ fredId: string; symbol: string; label: string }> = [
+  { fredId: "SP500", symbol: "HL:xyz:US500", label: "S&P 500" },
+  { fredId: "NASDAQCOM", symbol: "HL:xyz:XYZ100", label: "NASDAQ" },
+  { fredId: "VIXCLS", symbol: "YF:^VIX", label: "VIX" },
+  { fredId: "DGS10", symbol: "YF:^TNX", label: "US 10Y" },
+  { fredId: "DCOILBRENTEU", symbol: "YF:BZ=F", label: "Brent Oil" },
+  { fredId: "DCOILWTICO", symbol: "YF:CL=F", label: "WTI Oil" },
 ];
 
 let macroPulseCache: { expiresAt: number; payload: GlobalMacroPulse } | null = null;
@@ -447,6 +415,56 @@ export function clearMacroPulseCache(): void {
   historicalPeCache.clear();
 }
 
+async function fetchBinanceTickerQuote(
+  symbol: string,
+  label: string,
+  fetcher: typeof fetch,
+): Promise<CrossAssetQuote | null> {
+  try {
+    const res = await fetcher(`https://api.binance.com/api/v3/ticker/24hr?symbol=${encodeURIComponent(symbol)}`, {
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(4_500),
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as { lastPrice?: string; priceChangePercent?: string };
+    const price = Number(json.lastPrice);
+    const changePct = Number(json.priceChangePercent);
+    if (!(price > 0)) return null;
+    return {
+      symbol,
+      label,
+      price: Number(price.toFixed(2)),
+      changePct: Number.isFinite(changePct) ? Number(changePct.toFixed(2)) : 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchHyperliquidGoldQuote(fetcher: typeof fetch): Promise<CrossAssetQuote | null> {
+  try {
+    const res = await fetcher("https://api.hyperliquid.xyz/info", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ type: "metaAndAssetCtxs", dex: "xyz" }),
+      signal: AbortSignal.timeout(4_500),
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as [{ universe?: Array<{ name?: string }> }, Array<{ markPx?: string; prevDayPx?: string }>];
+    const universe = json?.[0]?.universe ?? [];
+    const ctxs = json?.[1] ?? [];
+    const idx = universe.findIndex((u) => String(u.name ?? "").replace(/^xyz:/i, "").toUpperCase() === "GOLD");
+    if (idx < 0 || !ctxs[idx]) return null;
+    const price = Number(ctxs[idx].markPx);
+    const prev = Number(ctxs[idx].prevDayPx);
+    if (!(price > 0)) return null;
+    const changePct = prev > 0 ? Number((((price - prev) / prev) * 100).toFixed(2)) : 0;
+    return { symbol: "HL:xyz:GOLD", label: "Gold", price: Number(price.toFixed(2)), changePct };
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchGlobalMacroPulse(
   fetcher: typeof fetch = fetch,
   now = Date.now(),
@@ -455,47 +473,58 @@ export async function fetchGlobalMacroPulse(
     return macroPulseCache.payload;
   }
 
-  const nowSec = Math.floor(now / 1000);
-  const [fredResults, fngRes, assetResults] = await Promise.all([
+  const allFredIds = [...new Set([...FRED_SERIES.map((s) => s.id), ...FRED_CROSS_ASSETS.map((a) => a.fredId)])];
+  const labelByFredId = new Map(FRED_SERIES.map((s) => [s.id, s] as const));
+
+  const [fredSettled, fngRes, btcRes, goldRes] = await Promise.all([
     Promise.allSettled(
-      FRED_SERIES.map((s) =>
-        fetcher(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${s.id}`, {
+      allFredIds.map(async (id) => {
+        const meta = labelByFredId.get(id);
+        const r = await fetcher(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}`, {
           headers: { "User-Agent": "AffenTerminal/1.0" },
           signal: AbortSignal.timeout(5_500),
-        }).then(async (r) => (r.ok ? parseFredCsv(await r.text(), s.id, s.label, s.unit) : null)),
-      ),
+        });
+        if (!r.ok) return null;
+        return parseFredCsv(await r.text(), id, meta?.label ?? id, meta?.unit ?? "");
+      }),
     ),
     fetcher("https://api.alternative.me/fng/?limit=7", {
       headers: { Accept: "application/json" },
       signal: AbortSignal.timeout(4_500),
     }).catch(() => null),
-    Promise.allSettled(
-      CROSS_ASSETS.map(async (a) => {
-        const res = await yahooChart(
-          { ticker: a.ticker, interval: "1d", period1: nowSec - 10 * 86_400, period2: nowSec, extended: false },
-          fetcher,
-        );
-        const last = res.bars.at(-1);
-        const prev = res.bars.length >= 2 ? res.bars[res.bars.length - 2] : undefined;
-        const price = last?.close ?? res.meta.price ?? 0;
-        const ref = prev?.close ?? res.meta.previousClose ?? price;
-        const changePct = ref > 0 ? Number((((price - ref) / ref) * 100).toFixed(2)) : 0;
-        if (!(price > 0)) return null;
-        return { symbol: a.symbol, label: a.label, price: Number(price.toFixed(2)), changePct };
-      }),
-    ),
+    fetchBinanceTickerQuote("BTCUSDT", "Bitcoin", fetcher),
+    fetchHyperliquidGoldQuote(fetcher),
   ]);
 
-  const fred = fredResults
-    .filter((r): r is PromiseFulfilledResult<FredMacroPoint | null> => r.status === "fulfilled" && r.value !== null)
-    .map((r) => r.value!);
+  const fredById = new Map<string, FredMacroPoint>();
+  for (const r of fredSettled) {
+    if (r.status === "fulfilled" && r.value) {
+      fredById.set(r.value.id, r.value);
+    }
+  }
+
+  const fred = FRED_SERIES.map((s) => fredById.get(s.id)).filter((pt): pt is FredMacroPoint => Boolean(pt));
 
   const fngJson = fngRes && fngRes.ok ? await fngRes.json().catch(() => null) : null;
   const fearGreedHistory = parseFearGreedPayload(fngJson);
 
-  const crossAssets = assetResults
-    .filter((r): r is PromiseFulfilledResult<CrossAssetQuote | null> => r.status === "fulfilled" && r.value !== null)
-    .map((r) => r.value!);
+  const crossAssets: CrossAssetQuote[] = [];
+  for (const a of FRED_CROSS_ASSETS) {
+    const pt = fredById.get(a.fredId);
+    if (!pt || !(pt.value > 0)) continue;
+    const changePct =
+      pt.prevValue !== null && pt.prevValue > 0
+        ? Number((((pt.value - pt.prevValue) / pt.prevValue) * 100).toFixed(2))
+        : 0;
+    crossAssets.push({
+      symbol: a.symbol,
+      label: a.label,
+      price: Number(pt.value.toFixed(2)),
+      changePct,
+    });
+  }
+  if (goldRes) crossAssets.push(goldRes);
+  if (btcRes) crossAssets.push(btcRes);
 
   const payload: GlobalMacroPulse = {
     updatedAt: now,
