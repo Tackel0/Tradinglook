@@ -7,7 +7,7 @@ import {
 } from "@/lib/chart/chartDataCsv";
 const bars = [{ time: Date.UTC(2026, 10, 6, 10, 55), open: 100, high: 103, low: 99, close: 102, volume: .12345678 }];
 it("exports the loaded candle provider without relabeling every exchange as Binance", () => {
-  for (const [symbol, source] of [["BTCUSDT", "Binance"], ["KRK:BTC/USD", "Kraken"], ["HL:xyz:SP500", "Hyperliquid"], ["YF:AAPL", "Yahoo Finance"], ["IEX:AAPL", "Alpaca IEX"], ["SIP:AAPL", "Alpaca SIP"]]) {
+  for (const [symbol, source] of [["BTCUSDT", "Binance"], ["KRK:BTC/USD", "Kraken"], ["HL:xyz:SP500", "Hyperliquid"], ["YF:AAPL", "Twelve Data"], ["IEX:AAPL", "Alpaca IEX"], ["SIP:AAPL", "Alpaca SIP"]]) {
     const csv = chartDataCsv(bars, symbol, "1m", "exchange");
     expect(csv.split("\r\n")[1]).toBe(`2026-11-06T10:55:00.000Z,100,103,99,102,0.12345678,${symbol},1m,${source}`);
   }
@@ -21,7 +21,7 @@ it("exports structured JSON with metadata and sanitizes filenames for symbols wi
   const parsed = JSON.parse(chartDataJson(bars, "YF:QQQ", "5m", "exchange", "visible"));
   expect(parsed.symbol).toBe("YF:QQQ");
   expect(parsed.timeframe).toBe("5m");
-  expect(parsed.source).toBe("Yahoo Finance");
+  expect(parsed.source).toBe("Twelve Data");
   expect(parsed.scope).toBe("visible");
   expect(parsed.count).toBe(1);
   expect(parsed.candles[0]).toMatchObject({

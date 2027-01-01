@@ -118,7 +118,7 @@ export async function scanTradeOpportunities(
 
   const opportunities: TradeOpportunity[] = [];
   const unavailable: { symbol: string; reason: string }[] = [];
-  const sourcesUsed = new Set<string>(["Yahoo Finance OHLCV"]);
+  const sourcesUsed = new Set<string>(["Twelve Data / Alpaca OHLCV"]);
   if (tvBatch.size > 0) sourcesUsed.add("TradingView Public Scanner");
 
   let evaluated = 0;

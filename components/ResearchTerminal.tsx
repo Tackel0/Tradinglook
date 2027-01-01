@@ -357,7 +357,7 @@ function TerminalCapmView({
       {analysis && (
         <>
           <p className="form-help">
-            {analysis.name} vs {analysis.benchmark} · {analysis.observations} paired daily returns · {analysis.asOf} · Yahoo Finance
+            {analysis.name} vs {analysis.benchmark} · {analysis.observations} paired daily returns · {analysis.asOf} · Twelve Data / Alpaca
           </p>
           <dl>
             {[

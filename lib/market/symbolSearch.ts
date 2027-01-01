@@ -9,7 +9,7 @@ export const SEARCH_EXCHANGES: readonly { id: SearchExchangeId; label: string; s
   { id: "hyperliquid", label: "Hyperliquid", shortLabel: "Hyperliquid" },
   { id: "bybit", label: "Bybit", shortLabel: "Bybit" },
   { id: "kraken", label: "Kraken", shortLabel: "Kraken" },
-  { id: "yahoo", label: "Yahoo Finance", shortLabel: "Yahoo" },
+  { id: "yahoo", label: "Twelve Data", shortLabel: "Twelve Data" },
   { id: "alpaca", label: "Alpaca", shortLabel: "Alpaca" },
 ];
 
@@ -165,17 +165,24 @@ export function rankedSearchRows(
   limit: number,
   preferences?: Partial<SearchPreferences>,
   extraCrossTickers?: readonly string[],
+  connectedApiProviders?: readonly SearchExchangeId[],
 ): SearchRow[] {
   const query = normalize(rawQuery);
   const expanded = query ? expandSearchAliases(rawQuery, extraCrossTickers) : { canonicalTickers: [], aliasTerms: [] };
   const canonicalSet = new Set(expanded.canonicalTickers);
   const enabled = preferences?.enabledExchanges ? new Set(preferences.enabledExchanges) : null;
   const priorityOrder = preferences?.exchangePriority?.length ? preferences.exchangePriority : null;
-  const automatic = query && (!priorityOrder || DEFAULT_SEARCH_EXCHANGE_PRIORITY.every((id, i) => priorityOrder[i] === id));
+  const isDefaultOrder = !priorityOrder || DEFAULT_SEARCH_EXCHANGE_PRIORITY.every((id, i) => priorityOrder[i] === id);
+  const automatic = query && isDefaultOrder;
   const priorityRank = (symbol: string) => {
     if (!priorityOrder) return 0;
     const index = priorityOrder.indexOf(providerOf(symbol));
     return index >= 0 ? index : priorityOrder.length;
+  };
+  const connectedApiRank = (symbol: string) => {
+    if (!connectedApiProviders?.length || !isDefaultOrder) return 99;
+    const index = connectedApiProviders.indexOf(providerOf(symbol));
+    return index >= 0 ? index : 99;
   };
   const ranked = new Map<string, { row: SearchRow; match: number }>();
   for (const row of rows) {
@@ -189,6 +196,7 @@ export function rankedSearchRows(
   const turnover = (row: SearchRow) => typeof row.turnover === "number" && Number.isFinite(row.turnover) && row.turnover >= 0 ? row.turnover : -1;
   return [...ranked.values()]
     .sort((a, b) => a.match - b.match
+      || connectedApiRank(a.row.symbol) - connectedApiRank(b.row.symbol)
       || (automatic ? turnover(b.row) - turnover(a.row) : 0)
       || priorityRank(a.row.symbol) - priorityRank(b.row.symbol)
       || Number(Boolean(b.row.realTime)) - Number(Boolean(a.row.realTime))
@@ -198,7 +206,7 @@ export function rankedSearchRows(
 }
 
 export function searchVenue(row: SearchRow): string {
-  return [row.venue, row.realTime === undefined ? "" : row.realTime ? "Live" : "Delayed",
+  return [row.venue, row.realTime === undefined ? "" : row.realTime ? "Live" : "API-Key",
     row.turnover && row.turnover > 0 ? `$${formatVolume(row.turnover)} / 24h` : "",
   ].filter(Boolean).join(" · ");
 }

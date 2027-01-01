@@ -266,13 +266,13 @@ export function describeSymbol(symbol: string): SymbolDescription {
     return {
       title: asset.name,
       short: asset.base,
-      venue: info?.exchange || "Yahoo Finance",
+      venue: info?.exchange || "Twelve Data",
       quote: info?.currency ?? "",
       watermark: asset.base,
-      caption: info ? `${info.type.toUpperCase()} · ${info.exchange}` : "YAHOO FINANCE",
+      caption: info ? `${info.type.toUpperCase()} · ${info.exchange}` : "TWELVE DATA",
       delayed: info?.delayed ?? true,
       crypto: false,
-      feed: "Yahoo Finance",
+      feed: "Twelve Data",
       streams: false,
     };
   }

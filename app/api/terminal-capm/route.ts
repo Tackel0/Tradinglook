@@ -11,7 +11,7 @@ export const maxDuration = 30;
 export async function GET(request: Request) {
   const q = new URL(request.url).searchParams, ticker = q.get("ticker")?.trim().toUpperCase() ?? "";
   const market = STOCK_BASE_MARKETS.find(m => m.id === (q.get("market") ?? "us")), rf = Number(q.get("rf") ?? 0);
-  if (!isYahooTicker(ticker) || !market || !Number.isFinite(rf) || rf < -20 || rf > 50) return Response.json({ error: "Enter a Yahoo ticker, a supported benchmark and a rate from −20% to 50%." }, { status: 400 });
+  if (!isYahooTicker(ticker) || !market || !Number.isFinite(rf) || rf < -20 || rf > 50) return Response.json({ error: "Enter a valid stock ticker, a supported benchmark and a rate from −20% to 50%." }, { status: 400 });
   const byok: EquityByokContext = {
     twelveDataKey: request.headers.get("x-twelvedata-api-key")?.trim() || undefined,
     alpacaKey: request.headers.get("x-alpaca-key")?.trim() || undefined,

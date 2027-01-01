@@ -120,7 +120,7 @@ export function StockBaseScanner({ onCompare }: { onCompare?: (ticker: string, b
       <button type="button" className="button small primary" onClick={() => void scan()} disabled={loading || scope === "watchlist" && !watchTickers.length}>{loading ? "Scanning…" : "Scan stock bases"}</button>
       {canResume && <button type="button" className="button small" disabled={loading} onClick={() => void scan(true)}>Resume incomplete scan</button>}
       {loading && <button type="button" className="button small" onClick={stopScan}>Stop scan</button>}
-      <span className="screener-count">Yahoo Finance · completed daily sessions</span>
+      <span className="screener-count">Twelve Data / Alpaca · completed daily sessions</span>
     </div>
     <div className="terminal-telemetry-chip" role="status">
       <span className="mono">SCANNER:</span> Base Formation &amp; Index Outperformance · {scope === "watchlist" ? `${watchlist?.name ?? "Watchlist"} (${watchTickers.length} symbols)` : `Curated (${STOCK_BASE_PAGE_SIZE}/group)`}

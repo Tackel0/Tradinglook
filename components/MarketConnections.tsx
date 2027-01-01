@@ -138,7 +138,8 @@ function MarketConnectionsBody() {
                 <li>
                   <span>
                     Im <strong>Paper-Dashboard</strong> rechts im Block <em>„API Keys“</em> auf{" "}
-                    <strong>Generate / View</strong> klicken:
+                    <strong>Generate / Regenerate</strong> klicken (der <strong>Secret Key</strong> wird nur direkt nach
+                    dem Erstellen/Regenerieren einmalig angezeigt):
                   </span>
                   <a href={ALPACA_KEYS_URL} target="_blank" rel="noopener noreferrer" className="byok-ext-link">
                     Alpaca Paper-Dashboard &amp; API Keys öffnen <ExternalLink size={12} aria-hidden="true" />

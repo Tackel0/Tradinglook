@@ -249,7 +249,7 @@ const SymbolRow = memo(function SymbolRow({
           className="watchlist-asset"
           aria-keyshortcuts="ArrowUp ArrowDown PageUp PageDown Home End"
           aria-label={listing ? [label, listing.exchange, flowLabel].filter(Boolean).join(" · ") : undefined}
-          title={listing ? `${listing.name} · ${listing.exchange} · ${listing.delayed ? "Yahoo Finance (ggf. zeitverzögert)" : "Live-Feed"}` : undefined}
+          title={listing ? `${listing.name} · ${listing.exchange} · ${listing.delayed ? "Twelve Data / Alpaca (BYOK)" : "Live-Feed"}` : undefined}
           onClick={activate}
         >
           <AssetBadge symbol={symbol} queuedIcon />

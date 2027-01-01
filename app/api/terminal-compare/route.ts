@@ -15,7 +15,7 @@ export async function GET(request: Request) {
   const retest = params.get("retest");
   if (retest !== null && !/^\d{4}-\d{2}-\d{2}$/.test(retest)) return Response.json({ error: "Use YYYY-MM-DD for the retest date." }, { status: 400 });
   if (!["local", "EUR", "USD", "GBP"].includes(basis)) return Response.json({ error: "Unsupported comparison currency." }, { status: 400 });
-  if (!tickers.every(isYahooTicker) || tickers[0] === tickers[1]) return Response.json({ error: "Enter two different Yahoo symbols." }, { status: 400 });
+  if (!tickers.every(isYahooTicker) || tickers[0] === tickers[1]) return Response.json({ error: "Enter two different ticker symbols." }, { status: 400 });
   try {
     const now = Date.now(), end = Math.floor(now / 60_000) * 60, deadline = AbortSignal.timeout(18_000);
     const fetcher: typeof fetch = (input, init) => fetch(input, { ...init, signal: AbortSignal.any([deadline, request.signal, ...(init?.signal ? [init.signal] : [])]) });
@@ -78,6 +78,6 @@ export async function GET(request: Request) {
     );
   } catch (error) {
     logError("api.terminalCompare.error", error, { tickers, basis });
-    return Response.json({ error: "Yahoo Finance history is unavailable for this comparison." }, { status: 503 });
+    return Response.json({ error: "Market history is unavailable for this comparison (connect Twelve Data or Alpaca API key)." }, { status: 503 });
   }
 }

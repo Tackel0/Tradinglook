@@ -5,11 +5,12 @@ import { useDismiss } from "./WorkspaceMenus";
 import { AssetBadge } from "./ui";
 import { useChartStore } from "@/stores/useChartStore";
 import { useAlpacaStore } from "@/stores/useAlpacaStore";
+import { useTwelveDataStore } from "@/stores/useTwelveDataStore";
 import { loadSymbolCatalog } from "@/hooks/useSymbolCatalog";
 import { hyperliquidCatalog } from "@/hooks/useHyperliquidCatalog";
 import { loadBybitCatalog } from "@/lib/market/bybitClient";
 import { searchMarketSnapshots } from "@/lib/market/searchMarketSnapshots";
-import { yahooSearch } from "@/lib/market/yahooClient";
+import { yahooQuotes, yahooSearch } from "@/lib/market/yahooClient";
 import { resolveAssetIconKey, resolveTokenizedEquityTicker } from "@/lib/assetIcon";
 import { canonicalAssetDisplayName, expandSearchAliases } from "@/lib/market/symbolAliases";
 import { symbolToBookmarkPath } from "@/lib/market/symbolRoute";
@@ -30,7 +31,7 @@ export interface VenueOption {
   symbol: string;
   ticker: string;
   venue: string;
-  badge: "Live" | "Delayed";
+  badge: "Live" | "API-Key";
   price?: number;
   turnover?: number;
 }
@@ -41,7 +42,7 @@ const DEFAULT_KRAKEN_BASES = new Map<string, string>([
   ["SOL", "KRK:SOL/USD"],
 ]);
 
-/** Resolve short venue tag shown directly in the compact toolbar pill (e.g. "Binance", "HL · XYZ", "Yahoo", "Bybit"). */
+/** Resolve short venue tag shown directly in the compact toolbar pill (e.g. "Binance", "HL · XYZ", "Twelve Data", "Bybit"). */
 export function compactVenueLabel(symbol: string): string {
   const provider = providerOf(symbol);
   if (provider === "hyperliquid") {
@@ -58,14 +59,14 @@ export function compactVenueLabel(symbol: string): string {
   if (provider === "kraken") return "Kraken";
   if (provider === "alpaca") return symbol.startsWith("SIP:") ? "Alpaca · SIP" : "Alpaca · IEX";
   const ex = symbolInfo(symbol)?.exchange?.split("·")[0]?.trim();
-  return ex && ex.length <= 12 ? ex : "Yahoo";
+  return ex && ex.length <= 12 ? ex : "Twelve Data";
 }
 
 /** Resolve the canonical asset identity for cross-venue discovery (e.g. NVDABUSDT / HL:xyz:NVDA / YF:NVD.DE -> { category: "equity", code: "NVDA" }). */
 export function resolveCanonicalAssetForSwitch(symbol: string): { category: string; code: string } {
   const icon = resolveAssetIconKey(symbol);
   let code = icon.code.toUpperCase();
-  // Map regional Yahoo tickers like NVD.DE back to primary US canonical ticker NVDA via alias registry
+  // Map regional tickers like NVD.DE back to primary US canonical ticker NVDA via alias registry
   if (icon.category === "equity" && icon.suffix) {
     const expanded = expandSearchAliases(code);
     if (expanded.canonicalTickers.length > 0) {
@@ -77,6 +78,7 @@ export function resolveCanonicalAssetForSwitch(symbol: string): { category: stri
 
 export function useAssetVenues(symbol: string, enabled: boolean) {
   const alpacaEnabled = useAlpacaStore((s) => s.enabled);
+  const twelveDataEnabled = useTwelveDataStore((s) => s.enabled);
   const [loading, setLoading] = useState(false);
   const [options, setOptions] = useState<VenueOption[]>([]);
 
@@ -104,7 +106,7 @@ export function useAssetVenues(symbol: string, enabled: boolean) {
         symbol,
         ticker: symbolLabel(symbol),
         venue: compactVenueLabel(symbol),
-        badge: providerOf(symbol) === "yahoo" ? "Delayed" : "Live",
+        badge: providerOf(symbol) === "yahoo" && !twelveDataEnabled ? "API-Key" : "Live",
         price: currentQuote && !currentQuote.simulated ? currentQuote.price : undefined,
       });
 
@@ -192,15 +194,26 @@ export function useAssetVenues(symbol: string, enabled: boolean) {
         }
       }
 
-      // 5. Yahoo Finance primary + regional listings (e.g. NASDAQ NVDA, XETRA NVD.DE)
+      // 5. Alpaca & Twelve Data primary + regional listings (e.g. NASDAQ NVDA, XETRA NVD.DE)
+      const apiTickersToQuote = new Set<string>();
       if (category === "equity") {
+        if (alpacaEnabled && IEX_TICKER.test(code)) {
+          addOption({
+            symbol: iexSymbol(code),
+            ticker: code,
+            venue: "Alpaca · IEX",
+            badge: "Live",
+          });
+          apiTickersToQuote.add(code);
+        }
         const primaryYf = yahooSymbol(code.replace(/\./g, "-"));
         addOption({
           symbol: primaryYf,
           ticker: code,
-          venue: "Yahoo Finance · US",
-          badge: "Delayed",
+          venue: "Twelve Data · US",
+          badge: twelveDataEnabled ? "Live" : "API-Key",
         });
+        if (twelveDataEnabled) apiTickersToQuote.add(code.replace(/\./g, "-"));
         for (const hit of yahooHits) {
           if (hit.type !== "stock" && hit.type !== "etf") continue;
           const sym = yahooSymbol(hit.symbol);
@@ -212,17 +225,10 @@ export function useAssetVenues(symbol: string, enabled: boolean) {
           addOption({
             symbol: sym,
             ticker: hit.symbol,
-            venue: `${hit.exchange || "Yahoo"} · Yahoo`,
-            badge: "Delayed",
+            venue: `${hit.exchange || "Global"} · Twelve Data`,
+            badge: twelveDataEnabled ? "Live" : "API-Key",
           });
-        }
-        if (alpacaEnabled && IEX_TICKER.test(code)) {
-          addOption({
-            symbol: iexSymbol(code),
-            ticker: code,
-            venue: "Alpaca · IEX",
-            badge: "Live",
-          });
+          if (twelveDataEnabled) apiTickersToQuote.add(hit.symbol);
         }
       } else if (queryYahoo) {
         for (const hit of yahooHits.slice(0, 6)) {
@@ -230,15 +236,40 @@ export function useAssetVenues(symbol: string, enabled: boolean) {
           addOption({
             symbol: sym,
             ticker: hit.symbol,
-            venue: `${hit.exchange || "Yahoo"} · Yahoo`,
-            badge: "Delayed",
+            venue: `${hit.exchange || "Global"} · Twelve Data`,
+            badge: twelveDataEnabled ? "Live" : "API-Key",
           });
+          if (twelveDataEnabled) apiTickersToQuote.add(hit.symbol);
         }
       }
 
+      if ((alpacaEnabled || twelveDataEnabled) && apiTickersToQuote.size > 0) {
+        const liveQuotes = await yahooQuotes([...apiTickersToQuote].slice(0, 8)).catch(
+          (): Record<string, { price?: number }> => ({}),
+        );
+        if (cancelled) return;
+        for (const [sym, opt] of found.entries()) {
+          if (opt.price !== undefined) continue;
+          const prov = providerOf(sym);
+          if (prov !== "alpaca" && prov !== "yahoo") continue;
+          const q = liveQuotes[tickerOf(sym)];
+          if (q && typeof q.price === "number" && Number.isFinite(q.price) && q.price > 0) {
+            found.set(sym, { ...opt, price: q.price });
+          }
+        }
+      }
+
+      const apiPriority = (sym: string) => {
+        const prov = providerOf(sym);
+        if (prov === "alpaca" && alpacaEnabled) return 0;
+        if (prov === "yahoo" && twelveDataEnabled) return 1;
+        return 2;
+      };
       const sorted = [...found.values()].sort((a, b) => {
         if (a.symbol === symbol) return -1;
         if (b.symbol === symbol) return 1;
+        const apiDiff = apiPriority(a.symbol) - apiPriority(b.symbol);
+        if (apiDiff !== 0) return apiDiff;
         if (a.badge !== b.badge) return a.badge === "Live" ? -1 : 1;
         return (b.turnover ?? -1) - (a.turnover ?? -1);
       });
@@ -250,7 +281,7 @@ export function useAssetVenues(symbol: string, enabled: boolean) {
     return () => {
       cancelled = true;
     };
-  }, [enabled, canonical, displayName, symbol, alpacaEnabled]);
+  }, [enabled, canonical, displayName, symbol, alpacaEnabled, twelveDataEnabled]);
 
   return { options, loading, displayName, canonical };
 }
@@ -263,7 +294,7 @@ export function selectAssetVenue(opt: VenueOption, displayName: string) {
       exchange: opt.venue,
       currency: "USD",
       type: "stock",
-      delayed: true,
+      delayed: opt.badge !== "Live",
     });
   }
   if (opt.symbol.startsWith("HL:") && !symbolInfo(opt.symbol)) {

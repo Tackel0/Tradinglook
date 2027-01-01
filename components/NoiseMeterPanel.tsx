@@ -363,7 +363,7 @@ export function NoiseMeterPanel({
   const selectTicker = (next: string) => {
     const clean = next.replace(/^YF:/i, "").trim().toUpperCase();
     if (!isYahooTicker(clean)) {
-      setError("Bitte gib einen gültigen Yahoo-Ticker ein (z. B. SPY, QQQ, ^GSPC, ^GDAXI, NVDA).");
+      setError("Bitte gib einen gültigen Aktien- oder Index-Ticker ein (z. B. SPY, QQQ, ^GSPC, ^GDAXI, NVDA).");
       return;
     }
     setError("");

@@ -1091,7 +1091,7 @@ function StrategyProperties({
             />
           </label>
           <label>
-            <span>Dividend-adjusted prices · Yahoo</span>
+            <span>Dividend-adjusted prices · Twelve Data / Alpaca</span>
             <input
               type="checkbox"
               checked={s.adjustDividends ?? false}

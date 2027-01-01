@@ -8,11 +8,14 @@ import { SYMBOLS } from "@/lib/symbols";
 import { useChartStore } from "@/stores/useChartStore";
 import { useWatchlistStore } from "@/stores/useWatchlistStore";
 import { useWorkspaceStore } from "@/stores/useWorkspaceStore";
+import { useAlpacaStore } from "@/stores/useAlpacaStore";
+import { useTwelveDataStore } from "@/stores/useTwelveDataStore";
 import type { Quote } from "@/types/trading";
 
-const { renderBadge, loadCatalog, loadBybit, loadHyperliquid, yahooSearch, snapshot } = vi.hoisted(() => ({
+const { renderBadge, loadCatalog, loadBybit, loadHyperliquid, yahooSearch, yahooQuotes, snapshot } = vi.hoisted(() => ({
   renderBadge: vi.fn(), loadCatalog: vi.fn(), loadBybit: vi.fn(async () => [] as unknown[]),
   loadHyperliquid: vi.fn(async () => [] as unknown[]), yahooSearch: vi.fn(async (_q?: string) => [] as unknown[]),
+  yahooQuotes: vi.fn(async (_tickers?: string[]) => ({} as Record<string, { price: number; previous: number; high: number; low: number; time: number }>)),
   snapshot: vi.fn(async () => ({ binance: new Map(), kraken: new Map() })),
 }));
 vi.mock("@/hooks/useSymbolCatalog", () => ({ loadSymbolCatalog: loadCatalog }));
@@ -21,6 +24,7 @@ vi.mock("@/lib/market/bybitClient", () => ({ loadBybitCatalog: loadBybit }));
 vi.mock("@/lib/market/yahooClient", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/market/yahooClient")>()),
   yahooSearch,
+  yahooQuotes,
 }));
 vi.mock("@/lib/market/searchMarketSnapshots", () => ({ searchMarketSnapshots: snapshot }));
 vi.mock("@/components/SymbolVenueSwitcher", () => ({
@@ -48,6 +52,8 @@ afterEach(() => {
   useChartStore.setState(initialChart);
   useWatchlistStore.setState(initialWatchlist);
   useWorkspaceStore.getState().resetSearchPreferences();
+  useAlpacaStore.getState().disconnect();
+  useTwelveDataStore.getState().disconnect();
   vi.clearAllMocks();
 });
 
@@ -126,10 +132,10 @@ it("ranks TSLA by turnover by default and supports filtering & reordering", asyn
     "Bybit · Perp · Live · $45M / 24h",
     "Hyperliquid · XYZ · Perp · Live · $30M / 24h",
     "Hyperliquid · Other · Perp · Live · $900K / 24h",
-    "NASDAQ · Yahoo Finance · Delayed",
+    "NASDAQ · Twelve Data · API-Key",
   ]);
 
-  // Open exchange filter & priority controls, pin Hyperliquid ahead of the higher turnover venue, and hide Yahoo Finance
+  // Open exchange filter & priority controls, pin Hyperliquid ahead of the higher turnover venue, and hide Twelve Data
   fireEvent.click(container.querySelector(".search-venue-toggle")!);
   fireEvent.click(getByRole("button", { name: "Hyperliquid nach oben" }));
   await waitFor(() =>
@@ -137,13 +143,13 @@ it("ranks TSLA by turnover by default and supports filtering & reordering", asyn
       "Hyperliquid · XYZ · Perp · Live · $30M / 24h",
       "Hyperliquid · Other · Perp · Live · $900K / 24h",
       "Bybit · Perp · Live · $45M / 24h",
-      "NASDAQ · Yahoo Finance · Delayed",
+      "NASDAQ · Twelve Data · API-Key",
     ]),
   );
 
-  fireEvent.click(getByRole("button", { name: "Yahoo Finance" }));
+  fireEvent.click(getByRole("button", { name: "Twelve Data" }));
   await waitFor(() => expect(rows()).toHaveLength(3));
-  expect(rows().some(row => row.textContent?.includes("Yahoo Finance"))).toBe(false);
+  expect(rows().some(row => row.textContent?.includes("Twelve Data"))).toBe(false);
 
   fireEvent.keyDown(getByRole("textbox", { name: "Search symbols" }), { key: "Enter" });
   expect(useChartStore.getState()).toMatchObject({ symbol: "HL:xyz:TSLA", searchOpen: false });
@@ -412,7 +418,7 @@ it.each([
   await waitFor(() => expect(container.querySelector(".result-exchange")?.textContent).toContain("IEX"));
   act(() => useWorkspaceStore.getState().setSearchPreferences({ enabledExchanges: ["yahoo"] }));
   expect(feed.value).toBe("yahoo");
-  expect(container.querySelector(".result-exchange")?.textContent).toContain("Yahoo Finance");
+  expect(container.querySelector(".result-exchange")?.textContent).toContain("Twelve Data");
 });
 
 it("temporarily follows the equity provider prefix without overwriting the selected feed", async () => {
@@ -423,15 +429,15 @@ it("temporarily follows the equity provider prefix without overwriting the selec
   const feed = getByRole("combobox", { name: "Equity data source" }) as HTMLSelectElement;
   fireEvent.change(feed, { target: { value: "sip" } });
   const input = getByRole("textbox", { name: "Search symbols" });
-  fireEvent.change(input, { target: { value: "yahoo:AAPL" } });
+  fireEvent.change(input, { target: { value: "twelvedata:AAPL" } });
   expect(feed.value).toBe("yahoo");
-  expect(container.querySelector(".result-exchange")?.textContent).toContain("Yahoo Finance");
+  expect(container.querySelector(".result-exchange")?.textContent).toContain("Twelve Data");
   fireEvent.change(input, { target: { value: "AAPL" } });
   expect(feed.value).toBe("sip");
   expect(container.querySelector(".result-exchange")?.textContent).toContain("SIP");
   await act(async () => useWorkspaceStore.getState().setSearchPreferences({ enabledExchanges: ["binance"] }));
   expect(container.querySelector(".symbol-result")).toBeNull();
-  expect(container.querySelector(".empty-state")?.textContent).toContain("Yahoo Finance oder Alpaca");
+  expect(container.querySelector(".empty-state")?.textContent).toContain("Twelve Data oder Alpaca");
 });
 
 it.each(["wait", "edit", "arrow", "blur", "clear", "timeout", "manual", "repeat", "priority"])("handles Enter before Binance turnover arrives (%s)", async action => {
@@ -655,10 +661,11 @@ it("finds all NVDA / NVIDIA stocks across Binance (*B), Hyperliquid, Bybit (*X &
     expect(items.some((t) => t.includes("Bybit · Perp"))).toBe(true);
     expect(items.some((t) => t.includes("Bybit · Tokenized"))).toBe(true);
     expect(items.some((t) => t.includes("Kraken · Tokenized"))).toBe(true);
-    expect(items.some((t) => t.includes("NASDAQ · Yahoo Finance"))).toBe(true);
+    expect(items.some((t) => t.includes("NASDAQ · Twelve Data"))).toBe(true);
     expect(items.some((t) => t.includes("NVD.DE") && t.includes("XETRA"))).toBe(true);
+    expect(items.some((t) => t.includes("Yahoo Finance"))).toBe(false);
     // Exact underlying NVDA on NASDAQ must rank above leveraged 2x ETF NVDL
-    const nasdaqIdx = items.findIndex((t) => t.includes("NASDAQ · Yahoo Finance"));
+    const nasdaqIdx = items.findIndex((t) => t.includes("NASDAQ · Twelve Data"));
     const nvdlIdx = items.findIndex((t) => t.includes("NVDL"));
     expect(nasdaqIdx).toBeGreaterThanOrEqual(0);
     expect(nvdlIdx).toBeGreaterThan(nasdaqIdx);
@@ -673,7 +680,7 @@ it("finds all NVDA / NVIDIA stocks across Binance (*B), Hyperliquid, Bybit (*X &
     expect(items.some((t) => t.includes("Bybit · Tokenized"))).toBe(true);
     expect(items.some((t) => t.includes("Kraken · Tokenized"))).toBe(true);
     expect(items.some((t) => t.includes("NVD.DE") && t.includes("XETRA"))).toBe(true);
-    const nasdaqIdx = items.findIndex((t) => t.includes("NASDAQ · Yahoo Finance"));
+    const nasdaqIdx = items.findIndex((t) => t.includes("NASDAQ · Twelve Data"));
     const nvdlIdx = items.findIndex((t) => t.includes("NVDL"));
     expect(nasdaqIdx).toBeGreaterThanOrEqual(0);
     expect(nvdlIdx).toBeGreaterThan(nasdaqIdx);
@@ -750,4 +757,69 @@ it("does not auto-focus the search input on touch devices unless opened with a k
   } finally {
     window.matchMedia = originalMatchMedia;
   }
+});
+
+it("ranks connected Alpaca real-time quotes #1 above tokenized stocks with live prices and zero Yahoo Finance branding", async () => {
+  useAlpacaStore.setState({ enabled: true });
+  loadCatalog.mockResolvedValue([
+    { symbol: "NVDABUSDT", base: "NVDAB", name: "NVDAB", category: "All", seedPrice: 135, color: "#76b900" },
+  ]);
+  loadHyperliquid.mockResolvedValue([
+    { symbol: "HL:xyz:NVDA", name: "NVDA", dex: "xyz", dexName: "XYZ", volume: 85_000_000, mark: 135.2 },
+  ]);
+  loadBybit.mockResolvedValue([
+    { category: "linear", ticker: { pair: "NVDAUSDT", turnover: 95_000_000, price: 135.4 } },
+  ]);
+  snapshot.mockResolvedValue({
+    binance: new Map([["NVDABUSDT", { price: 135.1, turnover: 30_000_000 }]]),
+    kraken: new Map(),
+  });
+  yahooSearch.mockResolvedValue([
+    { symbol: "NVDA", name: "NVIDIA Corporation", exchange: "NASDAQ", type: "stock" },
+  ]);
+  yahooQuotes.mockResolvedValue({
+    NVDA: { price: 136.42, previous: 134.0, high: 137.0, low: 133.5, time: Date.now() },
+  });
+
+  useChartStore.setState({ searchOpen: true, searchTarget: "chart" });
+  const { container, getByRole } = render(<SymbolSearch />);
+  const input = getByRole("textbox", { name: "Search symbols" });
+  fireEvent.change(input, { target: { value: "NVDA" } });
+
+  await waitFor(() => {
+    const rows = [...container.querySelectorAll(".symbol-result")];
+    expect(rows.length).toBeGreaterThanOrEqual(4);
+    expect(rows[0].querySelector(".result-exchange")?.textContent).toBe("IEX · Alpaca · Live");
+    expect(rows[0].textContent).toContain("136.42");
+  });
+  expect(container.textContent).not.toContain("Yahoo Finance");
+
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(useChartStore.getState()).toMatchObject({ symbol: "IEX:NVDA", searchOpen: false });
+});
+
+it("ranks connected Twelve Data real-time quotes at the top with live prices", async () => {
+  useTwelveDataStore.setState({ enabled: true });
+  loadCatalog.mockResolvedValue([]);
+  loadHyperliquid.mockResolvedValue([
+    { symbol: "HL:xyz:NVDA", name: "NVDA", dex: "xyz", dexName: "XYZ", volume: 85_000_000, mark: 135.2 },
+  ]);
+  yahooSearch.mockResolvedValue([
+    { symbol: "NVDA", name: "NVIDIA Corporation", exchange: "NASDAQ", type: "stock" },
+  ]);
+  yahooQuotes.mockResolvedValue({
+    NVDA: { price: 137.88, previous: 134.0, high: 138.1, low: 133.5, time: Date.now() },
+  });
+
+  useChartStore.setState({ searchOpen: true, searchTarget: "chart" });
+  const { container, getByRole } = render(<SymbolSearch />);
+  fireEvent.change(getByRole("textbox", { name: "Search symbols" }), { target: { value: "NVDA" } });
+
+  await waitFor(() => {
+    const rows = [...container.querySelectorAll(".symbol-result")];
+    expect(rows.length).toBeGreaterThanOrEqual(2);
+    expect(rows[0].querySelector(".result-exchange")?.textContent).toBe("NASDAQ · Twelve Data · Live");
+    expect(rows[0].textContent).toContain("137.88");
+  });
+  expect(container.textContent).not.toContain("Yahoo Finance");
 });

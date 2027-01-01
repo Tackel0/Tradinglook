@@ -119,6 +119,40 @@ describe("Twelve Data BYOK client & symbol normalization", () => {
     expect(hits[0]).toMatchObject({ symbol: "SAP.DE", name: "SAP SE", type: "stock" });
   });
 
+  it("fetches real-time US equity quotes from official Alpaca IEX snapshots when Alpaca BYOK is connected", async () => {
+    const { yahooSpark } = await import("@/lib/server/yahoo");
+    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      expect(url.startsWith("https://data.alpaca.markets/v2/stocks/snapshots?")).toBe(true);
+      expect(url).toContain("feed=iex");
+      const headers = init?.headers as Record<string, string>;
+      expect(headers["APCA-API-KEY-ID"]).toBe("PK_TEST_123");
+      expect(headers["APCA-API-SECRET-KEY"]).toBe("SK_TEST_456");
+      return new Response(
+        JSON.stringify({
+          NVDA: {
+            latestTrade: { p: 138.45, t: "2027-01-01T15:30:00Z" },
+            dailyBar: { c: 138.4, h: 139.2, l: 136.1 },
+            prevDailyBar: { c: 135.0 },
+          },
+          AAPL: {
+            latestQuote: { bp: 229.1, ap: 229.3, t: "2027-01-01T15:30:00Z" },
+            prevDailyBar: { c: 228.0 },
+          },
+        }),
+        { status: 200 },
+      );
+    }) as unknown as typeof fetch;
+
+    const quotes = await yahooSpark(["NVDA", "AAPL"], fetcher, {
+      alpacaKey: "PK_TEST_123",
+      alpacaSecret: "SK_TEST_456",
+    });
+    expect(quotes.NVDA?.price).toBe(138.45);
+    expect(quotes.NVDA?.previousClose).toBe(135.0);
+    expect(quotes.AAPL?.price).toBeCloseTo(229.2, 4);
+  });
+
   it("validates /api/twelvedata missing key with 401 and rejects cross-origin calls with 403", async () => {
     const noKey = await twelveDataGet(new NextRequest("http://localhost/api/twelvedata?kind=validate"));
     expect(noKey.status).toBe(401);

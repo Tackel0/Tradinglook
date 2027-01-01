@@ -143,7 +143,7 @@ function ScreenerView() {
               <option value="hyperliquid">Crypto · Hyperliquid perps</option>
               <option value="hyperliquid-markets">Stocks & commodities · Hyperliquid</option>
             </optgroup>
-            <optgroup label="Stocks · Yahoo Finance (delayed)">
+            <optgroup label="Stocks · Twelve Data / Alpaca (BYOK)">
               {STOCK_UNIVERSE_IDS.map((id) => (
                 <option key={id} value={`stocks:${id}`}>
                   {STOCK_EXCHANGES.find((e) => e.id === id)?.label}

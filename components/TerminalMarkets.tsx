@@ -30,7 +30,7 @@ export function TerminalMarkets({ openChart }: { openChart: (ticker: string) => 
   return <section aria-label="Global markets">
     <div className="screener-toolbar">
       <button type="button" className="button small" disabled={loading} onClick={() => { setLoading(true); setError(""); setAttempt(attempt + 1); }}>Refresh markets</button>
-      <span className="terminal-telemetry-chip mono" role="status">{loading ? "SYNCING MARKETS…" : `${rows.filter(row => row.quote).length}/${rows.length} LIVE · YAHOO`}</span>
+      <span className="terminal-telemetry-chip mono" role="status">{loading ? "SYNCING MARKETS…" : `${rows.filter(row => row.quote).length}/${rows.length} LIVE · MARKTDATEN`}</span>
     </div>
     {error && <p className="error-message screener-error" role="alert">{error}</p>}
     {!loading && !error && !rows.length && <div className="empty-table">No market quotes available.</div>}

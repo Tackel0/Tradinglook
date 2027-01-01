@@ -35,7 +35,7 @@ export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const ticker = (params.get("ticker") ?? "").trim().toUpperCase();
   if (!isYahooTicker(ticker)) {
-    return Response.json({ error: "Enter a valid Yahoo stock ticker." }, { status: 400 });
+    return Response.json({ error: "Enter a valid stock ticker." }, { status: 400 });
   }
   const exchange = exchangeOfTicker(ticker);
   const rawMarket = params.get("market");

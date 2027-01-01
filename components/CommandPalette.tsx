@@ -37,6 +37,8 @@ import { useChartStore } from "@/stores/useChartStore";
 import { useWatchlistStore } from "@/stores/useWatchlistStore";
 import { useWorkspaceStore } from "@/stores/useWorkspaceStore";
 import { useLinkStore } from "@/stores/useLinkStore";
+import { useAlpacaStore } from "@/stores/useAlpacaStore";
+import { useTwelveDataStore } from "@/stores/useTwelveDataStore";
 import { PRIMARY_CELL } from "@/hooks/useOverlays";
 import { setOverlay } from "@/lib/chart/overlays";
 import { currentPriceAlertDraft } from "@/lib/alerts/priceDraft";
@@ -46,7 +48,7 @@ import { getPrimaryChart } from "@/hooks/useVelaChart";
 import { seriesPreferencesHost } from "@/lib/chart/seriesBinding";
 import { readSeriesPreferences } from "@/lib/chart/seriesPreferences";
 import { resolveFootprintChart } from "@/lib/orderflow/footprint";
-import { isYahooTicker, symbolLabel } from "@/lib/symbolId";
+import { IEX_TICKER, iexSymbol, isYahooTicker, symbolLabel } from "@/lib/symbolId";
 import { normalizeInterval, parseInterval } from "@/lib/market/intervals";
 import { resolveOptionsTarget } from "@/lib/market/optionsAnalytics";
 import { canonicalAssetDisplayName, expandSearchAliases } from "@/lib/market/symbolAliases";
@@ -102,6 +104,8 @@ function CommandPaletteModal() {
   const theme = useWorkspaceStore((s) => s.theme);
   const replay = useWorkspaceStore((s) => s.replay.active);
   const focusMode = useWorkspaceStore((s) => s.focusMode);
+  const alpacaEnabled = useAlpacaStore((s) => s.enabled);
+  const twelveDataEnabled = useTwelveDataStore((s) => s.enabled);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
@@ -146,6 +150,48 @@ function CommandPaletteModal() {
         return hay.includes(qLower);
       }).slice(0, 6);
 
+      const aliasMatch = expandSearchAliases(q);
+      const seenSymbols = new Set<string>(matchedCatalog.map((s) => s.symbol));
+      const connectedApiItems: PaletteAction[] = [];
+
+      for (const canon of aliasMatch.canonicalTickers.slice(0, 4)) {
+        const displayName = canonicalAssetDisplayName(canon);
+        if (!displayName) continue;
+        const cleanCanon = canon.replace(/\./g, "-");
+        if (alpacaEnabled && IEX_TICKER.test(canon)) {
+          const iex = iexSymbol(canon);
+          if (!seenSymbols.has(iex)) {
+            seenSymbols.add(iex);
+            connectedApiItems.push({
+              id: `sym-iex-${canon}`,
+              group: "Symbole",
+              label: `${canon} — ${displayName}`,
+              hint: `${iex} · Alpaca · IEX · Live`,
+              keywords: `${canon} ${displayName} stock etf alpaca iex`,
+              icon: Search,
+              run: () => useChartStore.getState().set({ symbol: iex }),
+            });
+          }
+        }
+        const yf = `YF:${cleanCanon}`;
+        if (seenSymbols.has(yf) || seenSymbols.has(`${canon}USDT`)) continue;
+        if (isYahooTicker(cleanCanon)) {
+          seenSymbols.add(yf);
+          const targetBucket = twelveDataEnabled ? connectedApiItems : fallbackItems;
+          targetBucket.push({
+            id: `sym-alias-${canon}`,
+            group: "Symbole",
+            label: `${canon} — ${displayName}`,
+            hint: `${yf} · ${twelveDataEnabled ? "Twelve Data · Live" : "Twelve Data · API-Key"}`,
+            keywords: `${canon} ${displayName} stock etf twelvedata`,
+            icon: Search,
+            run: () => useChartStore.getState().set({ symbol: yf }),
+          });
+        }
+      }
+
+      items.push(...connectedApiItems);
+
       for (const s of matchedCatalog) {
         const desc = describeSymbol(s.symbol);
         items.push({
@@ -159,42 +205,27 @@ function CommandPaletteModal() {
         });
       }
 
-      const aliasMatch = expandSearchAliases(q);
-      const seenSymbols = new Set<string>(matchedCatalog.map((s) => s.symbol));
-      for (const canon of aliasMatch.canonicalTickers.slice(0, 4)) {
-        const displayName = canonicalAssetDisplayName(canon);
-        if (!displayName) continue;
-        const yf = `YF:${canon.replace(/\./g, "-")}`;
-        if (seenSymbols.has(yf) || seenSymbols.has(`${canon}USDT`)) continue;
-        if (isYahooTicker(canon.replace(/\./g, "-"))) {
-          seenSymbols.add(yf);
-          fallbackItems.push({
-            id: `sym-alias-${canon}`,
-            group: "Symbole",
-            label: `${canon} — ${displayName}`,
-            hint: `${yf} · Yahoo Finance`,
-            keywords: `${canon} ${displayName} stock etf yahoo`,
-            icon: Search,
-            run: () => useChartStore.getState().set({ symbol: yf }),
-          });
-        }
-      }
-
-      const cleanTicker = qUpper.replace(/^YF:/, "");
+      const cleanTicker = qUpper.replace(/^(?:YF|IEX|SIP):/, "");
       if (
         isYahooTicker(cleanTicker) &&
         !seenSymbols.has(`YF:${cleanTicker}`) &&
+        !seenSymbols.has(`IEX:${cleanTicker}`) &&
         !seenSymbols.has(cleanTicker) &&
         aliasMatch.canonicalTickers.length === 0
       ) {
-        fallbackItems.push({
-          id: `sym-yf-${cleanTicker}`,
+        const useAlpacaDirect = alpacaEnabled && IEX_TICKER.test(cleanTicker);
+        const directSym = useAlpacaDirect ? iexSymbol(cleanTicker) : `YF:${cleanTicker}`;
+        const targetBucket = useAlpacaDirect || twelveDataEnabled ? items : fallbackItems;
+        targetBucket.push({
+          id: `sym-api-${cleanTicker}`,
           group: "Symbole",
           label: `Aktie / ETF laden: ${cleanTicker}`,
-          hint: `YF:${cleanTicker} · Yahoo Finance`,
-          keywords: `${cleanTicker} stock etf yahoo`,
+          hint: useAlpacaDirect
+            ? `${directSym} · Alpaca · IEX · Live`
+            : `${directSym} · ${twelveDataEnabled ? "Twelve Data · Live" : "Twelve Data · API-Key"}`,
+          keywords: `${cleanTicker} stock etf alpaca twelvedata`,
           icon: Search,
-          run: () => useChartStore.getState().set({ symbol: `YF:${cleanTicker}` }),
+          run: () => useChartStore.getState().set({ symbol: directSym }),
         });
       }
     }
@@ -692,7 +723,7 @@ function CommandPaletteModal() {
       `${a.label} ${a.hint ?? ""} ${a.group} ${a.keywords}`.toLowerCase().includes(qLower),
     );
     return [...items, ...filteredStatic, ...fallbackItems].slice(0, 24);
-  }, [query, symbol, timeframe, aiAnalysisOn, optionsWallsOn, patternsOn, theme, replay, focusMode]);
+  }, [query, symbol, timeframe, aiAnalysisOn, optionsWallsOn, patternsOn, theme, replay, focusMode, alpacaEnabled, twelveDataEnabled]);
 
   const clampedIndex = Math.min(activeIndex, Math.max(0, actions.length - 1));
   const runAction = (action: PaletteAction) => {

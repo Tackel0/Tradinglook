@@ -154,7 +154,7 @@ export function FundamentalsPanel({
           </button>
         )}
         <span className="terminal-telemetry-chip">
-          {snapshot ? `SRC: ${snapshot.source} · ${snapshot.sector}` : "FA / VALUE · EDGAR + YAHOO"}
+          {snapshot ? `SRC: ${snapshot.source} · ${snapshot.sector}` : "FA / VALUE · SEC EDGAR"}
         </span>
       </form>
 

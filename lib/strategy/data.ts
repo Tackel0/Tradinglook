@@ -66,7 +66,7 @@ export const strategyCurrency = (market: StrategyMarket) =>
   market.currency ?? "USDT";
 export const strategyVenue = (market: StrategyMarket) =>
   market.provider === "alpaca" ? "Alpaca · IEX only" : market.provider === "yahoo"
-    ? "Yahoo Finance · delayed"
+    ? "Twelve Data · BYOK"
     : market.provider === "hyperliquid"
       ? "Hyperliquid"
       : market.provider === "kraken" ? "Kraken" : market.provider === "bybit" ? "Bybit" : "Binance";

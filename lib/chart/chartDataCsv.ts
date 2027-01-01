@@ -5,7 +5,7 @@ const providers: Record<Provider, string> = {
   binance: "Binance",
   kraken: "Kraken",
   hyperliquid: "Hyperliquid",
-  yahoo: "Yahoo Finance",
+  yahoo: "Twelve Data",
   alpaca: "Alpaca IEX",
   bybit: "Bybit",
 };

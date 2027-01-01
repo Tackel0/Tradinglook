@@ -220,18 +220,83 @@ export async function yahooChart(
   return promise;
 }
 
+async function fetchAlpacaByokQuotes(
+  tickers: string[],
+  alpacaKey: string,
+  alpacaSecret: string,
+  fetcher: typeof fetch,
+): Promise<Record<string, YahooQuote>> {
+  const usTickers = tickers.filter((t) => IEX_TICKER.test(t));
+  if (!usTickers.length) return {};
+  const out: Record<string, YahooQuote> = {};
+  for (let i = 0; i < usTickers.length; i += 30) {
+    const batch = usTickers.slice(i, i + 30);
+    const params = new URLSearchParams({ symbols: batch.join(","), feed: "iex" });
+    try {
+      const res = await fetcher(`https://data.alpaca.markets/v2/stocks/snapshots?${params}`, {
+        headers: {
+          "APCA-API-KEY-ID": alpacaKey,
+          "APCA-API-SECRET-KEY": alpacaSecret,
+          Accept: "application/json",
+        },
+        cache: "no-store",
+        signal: AbortSignal.timeout(8_000),
+      });
+      if (!res.ok) continue;
+      const body = (await res.json()) as Record<
+        string,
+        {
+          latestTrade?: { p?: number; t?: string };
+          latestQuote?: { bp?: number; ap?: number; t?: string };
+          dailyBar?: { c?: number; h?: number; l?: number; t?: string };
+          prevDailyBar?: { c?: number };
+        }
+      >;
+      for (const ticker of batch) {
+        const snap = body?.[ticker];
+        if (!snap) continue;
+        const bid = Number(snap.latestQuote?.bp ?? 0);
+        const ask = Number(snap.latestQuote?.ap ?? 0);
+        const mid = bid > 0 && ask >= bid ? (bid + ask) / 2 : 0;
+        const price = Number(snap.latestTrade?.p ?? 0) || mid || Number(snap.dailyBar?.c ?? 0);
+        if (!(price > 0)) continue;
+        const prev = Number(snap.prevDailyBar?.c ?? 0) || price;
+        const high = Number(snap.dailyBar?.h ?? 0) || price;
+        const low = Number(snap.dailyBar?.l ?? 0) || price;
+        const tsStr = snap.latestTrade?.t ?? snap.latestQuote?.t ?? snap.dailyBar?.t;
+        const parsedTime = tsStr ? Date.parse(tsStr) : NaN;
+        out[ticker] = {
+          price,
+          previousClose: prev,
+          high: Math.max(high, price),
+          low: Math.min(low, price),
+          time: Number.isFinite(parsedTime) ? parsedTime : Date.now(),
+        };
+      }
+    } catch {
+      // Skip failed batch gracefully
+    }
+  }
+  return out;
+}
+
 export async function yahooSpark(
   tickers: string[],
   fetcher: typeof fetch = fetch,
   byok?: EquityByokContext,
 ): Promise<Record<string, YahooQuote>> {
-  const valid = [...new Set(tickers)].filter(isYahooTicker);
+  const valid = [...new Set(tickers.map((t) => t.trim().toUpperCase()))].filter(isYahooTicker);
   if (!valid.length) return {};
   const creds = resolveByok(byok);
-  if (validTwelveDataKey(creds.twelveDataKey)) {
-    return twelveDataQuotes(valid, creds.twelveDataKey, fetcher);
+  const out: Record<string, YahooQuote> = {};
+  if (creds.alpacaKey && creds.alpacaSecret) {
+    Object.assign(out, await fetchAlpacaByokQuotes(valid, creds.alpacaKey, creds.alpacaSecret, fetcher));
   }
-  return {};
+  const remaining = valid.filter((t) => !out[t]);
+  if (remaining.length && validTwelveDataKey(creds.twelveDataKey)) {
+    Object.assign(out, await twelveDataQuotes(remaining, creds.twelveDataKey, fetcher));
+  }
+  return out;
 }
 
 export async function yahooSearch(

@@ -414,7 +414,7 @@ function MainMenuContent({
         Background notifications: {pwa.push === "on" ? "on" : pwa.push === "off" ? "off" : "unavailable"}
       </button>
       <hr />
-      <div className="popover-label">Yahoo stocks, ETFs and forex</div>
+      <div className="popover-label">Stocks, ETFs &amp; Forex (BYOK)</div>
       <label className="sync-option">
         Session
         <select
