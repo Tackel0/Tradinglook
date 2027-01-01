@@ -1,9 +1,11 @@
+import { resolve } from "node:path";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { JsonStore, dataDir } from "@/lib/server/storage";
 import { resolveChallengePrices } from "@/lib/server/challengePrices";
 import { isSymbolId } from "@/lib/symbolId";
 import {
   accountStats,
+  fillCount,
   cancelAll,
   cancelOrder,
   closePosition,
@@ -47,6 +49,7 @@ export interface ChallengeParticipantRecord {
   verifiedMethod?: "oauth" | "bio";
   verificationCode?: string;
   joinedAt: string;
+  revision?: number;
   lastTradeAt: string | null;
   account: Account;
 }
@@ -173,7 +176,7 @@ function topSymbolForAccount(account: Account, marks: Prices): string | null {
     }
     return best.symbol;
   }
-  const latestFill = account.fills[0];
+  const latestFill = account.fills.at(-1);
   return latestFill ? latestFill.symbol : null;
 }
 
@@ -190,14 +193,16 @@ function evaluateWorkingOrders(account: Account, livePrices: Prices, now: number
   for (const sym of workingSymbols) {
     const price = livePrices[sym];
     if (!Number.isFinite(price) || price <= 0) continue;
-    const processed = processPrice(next, sym, price, now, false, false, undefined, "market");
-    if (processed.fills.length > 0) {
+    const processed = processPrice(next, sym, price, now, false, false, undefined, "market", undefined, undefined, livePrices);
+    if (processed.fills.length || processed.account.orders.some((order, i) =>
+      order.status !== next.orders[i]?.status || order.triggered !== next.orders[i]?.triggered)) {
       next = processed.account;
       changed = true;
     }
   }
-  if (changed) {
+  if (changed || (next.positions.length && next.positions.every(p => livePrices[p.symbol] > 0))) {
     next = markToMarket(next, fallbackMarksForAccount(next, livePrices), now);
+    changed = next !== account;
   }
   return { account: next, changed };
 }
@@ -214,7 +219,7 @@ function buildLeaderboard(
   for (const participant of participants) {
     const marks = fallbackMarksForAccount(participant.account, livePrices);
     const stats = accountStats(participant.account, marks);
-    const tradesCount = participant.account.fills.length;
+    const tradesCount = fillCount(participant.account);
     if (tradesCount > 0 || participant.account.positions.length > 0) {
       activeTraders += 1;
     }
@@ -304,6 +309,9 @@ function sanitizeNewOrder(raw: unknown): NewOrder {
     throw new ChallengeError("Ungültige Order-Daten.");
   }
   const obj = raw as Record<string, unknown>;
+  if (obj.exitLevels !== undefined || (obj.reduceOnly !== undefined && typeof obj.reduceOnly !== "boolean")) {
+    throw new ChallengeError("Ungültige oder nicht unterstützte Order-Felder.");
+  }
   const symbol = typeof obj.symbol === "string" ? obj.symbol.trim() : "";
   if (!isSymbolId(symbol)) {
     throw new ChallengeError("Ungültiges Handelssymbol.");
@@ -318,14 +326,14 @@ function sanitizeNewOrder(raw: unknown): NewOrder {
       ? obj.type
       : null;
   if (!type) throw new ChallengeError("Ungültiger Order-Typ.");
-  const quantity = Number(obj.quantity);
-  if (!Number.isFinite(quantity) || quantity <= 0) {
+  const quantity = obj.quantity;
+  if (typeof quantity !== "number" || !Number.isFinite(quantity) || quantity <= 0) {
     throw new ChallengeError("Menge muss größer als 0 sein.");
   }
   const optionalPositive = (v: unknown, label: string): number | undefined => {
     if (v === undefined || v === null || v === "") return undefined;
-    const n = Number(v);
-    if (!Number.isFinite(n) || n <= 0) {
+    const n = v;
+    if (typeof n !== "number" || !Number.isFinite(n) || n <= 0) {
       throw new ChallengeError(`${label} muss größer als 0 sein.`);
     }
     return n;
@@ -343,13 +351,21 @@ function sanitizeNewOrder(raw: unknown): NewOrder {
   };
 }
 
+// Routes can instantiate separate services in the same Node process. Share
+// the per-file writer queue and cache so revision checks see committed trades.
+type ChallengeStores = Map<string, WeakRef<JsonStore<ChallengeDatabase>>>;
+const processState = globalThis as typeof globalThis & { affenChallengeStores?: ChallengeStores };
+const stores = processState.affenChallengeStores ??= new Map();
+
 export class ChallengeService {
   private readonly store: JsonStore<ChallengeDatabase>;
   private readonly priceResolver: ChallengePriceResolver;
   private readonly joinIpHits = new Map<string, number[]>();
 
   constructor(options: { dir?: () => string; priceResolver?: ChallengePriceResolver } = {}) {
-    this.store = new JsonStore<ChallengeDatabase>(
+    const dir = resolve((options.dir ?? dataDir)());
+    for (const [key, ref] of stores) if (!ref.deref()) stores.delete(key);
+    this.store = stores.get(dir)?.deref() ?? new JsonStore<ChallengeDatabase>(
       "wsb-challenge",
       () => ({
         version: 1,
@@ -357,8 +373,9 @@ export class ChallengeService {
         createdAt: new Date().toISOString(),
         participants: [],
       }),
-      options.dir ?? dataDir,
+      () => dir,
     );
+    stores.set(dir, new WeakRef(this.store));
     this.priceResolver = options.priceResolver ?? resolveChallengePrices;
   }
 
@@ -413,7 +430,9 @@ export class ChallengeService {
     // Trigger any resting limit / stop / TP / SL orders that crossed live market prices
     // and bind an existing token-based participant to the signed-in account automatically.
     const now = Date.now();
-    const hasWorking = db.participants.some((p) =>
+    const revisions = new Map(db.participants.map(p => [p.id, p.revision]));
+    const needsEvaluation = db.participants.some((p) =>
+      p.account.positions.some(pos => livePrices[pos.symbol] > 0) ||
       p.account.orders.some((o) => o.status === "working" && o.symbol in livePrices),
     );
     const matchedByToken = this.findByToken(db.participants, rawToken);
@@ -423,7 +442,7 @@ export class ChallengeService {
         !matchedByToken.accountId &&
         !db.participants.some((p) => p.accountId === accountId),
     );
-    if (hasWorking || shouldBindAccount) {
+    if (needsEvaluation || shouldBindAccount) {
       db = await this.store.update((draft) => {
         if (shouldBindAccount && accountId) {
           const target = this.findByToken(draft.participants, rawToken);
@@ -431,13 +450,16 @@ export class ChallengeService {
             target.accountId = accountId;
           }
         }
-        if (hasWorking) {
+        if (needsEvaluation) {
           for (const p of draft.participants) {
-            const prevFills = p.account.fills.length;
+            // A delayed quote must not execute a newer order.
+            if (!revisions.has(p.id) || revisions.get(p.id) !== p.revision) continue;
+            const prevFills = fillCount(p.account);
             const evaluated = evaluateWorkingOrders(p.account, livePrices, now);
             if (evaluated.changed) {
               p.account = evaluated.account;
-              if (p.account.fills.length > prevFills) {
+              p.revision = (p.revision ?? 0) + 1;
+              if (fillCount(p.account) > prevFills) {
                 p.lastTradeAt = new Date(now).toISOString();
               }
             }
@@ -696,6 +718,18 @@ export class ChallengeService {
       );
     }
 
+    const fields: Record<ChallengeOrderAction["action"], string[]> = {
+      place: ["order"], close: ["symbol", "quantity"], reverse: ["symbol"],
+      cancel: ["orderId"], cancelAll: ["symbol"],
+    };
+    if (!action || typeof action.action !== "string" || !Object.hasOwn(fields, action.action) ||
+        Object.keys(action).some(key => key !== "action" && !fields[action.action].includes(key)) ||
+        (action.action === "cancelAll" && action.symbol !== undefined && !isSymbolId(action.symbol)) ||
+        (action.action === "cancel" && (typeof action.orderId !== "string" || !action.orderId.trim())) ||
+        (action.action === "close" && action.quantity !== undefined &&
+          (!Number.isFinite(action.quantity) || action.quantity <= 0))) {
+      throw new ChallengeError("Ungültige Order-Aktion oder Menge.");
+    }
     const targetSymbols = new Set<string>();
     for (const p of initialDb.participants) {
       for (const s of symbolsForAccount(p.account)) targetSymbols.add(s);
@@ -742,10 +776,13 @@ export class ChallengeService {
         throw new ChallengeError("Challenge-Sitzung nicht mehr vorhanden.", 401);
       }
 
+      if (record.revision !== current.revision) {
+        throw new ChallengeError("Kontostand hat sich geändert. Bitte Order erneut prüfen.", 409);
+      }
       // First evaluate any resting orders against latest live prices
       const pre = evaluateWorkingOrders(record.account, livePrices, now);
       let nextAccount = pre.account;
-      const beforeFills = record.account.fills.length;
+      const beforeFills = fillCount(record.account);
       const marks = fallbackMarksForAccount(nextAccount, livePrices);
 
       if (action.action === "place" && parsedOrder) {
@@ -755,13 +792,13 @@ export class ChallengeService {
         ok = placed.order.status !== "rejected";
         message = placed.order.reason;
       } else if (action.action === "close") {
-        const qty =
-          action.quantity === undefined
-            ? undefined
-            : Number.isFinite(Number(action.quantity)) && Number(action.quantity) > 0
-              ? Number(action.quantity)
-              : undefined;
-        const closed = closePosition(nextAccount, action.symbol, marks, now, "market", undefined, qty);
+        let closed: ReturnType<typeof closePosition>;
+        try {
+          closed = closePosition(nextAccount, action.symbol, marks, now, "market", undefined, action.quantity);
+        } catch (error) {
+          if (error instanceof RangeError) throw new ChallengeError(error.message);
+          throw error;
+        }
         if (!closed) {
           ok = false;
           message = "Keine offene Position für dieses Symbol gefunden.";
@@ -787,12 +824,13 @@ export class ChallengeService {
       } else if (action.action === "cancelAll") {
         nextAccount = cancelAll(
           nextAccount,
-          action.symbol && isSymbolId(action.symbol) ? action.symbol : undefined,
+          action.symbol,
         );
       }
 
       record.account = nextAccount;
-      if (nextAccount.fills.length > beforeFills) {
+      record.revision = (record.revision ?? 0) + 1;
+      if (fillCount(nextAccount) > beforeFills) {
         record.lastTradeAt = new Date(now).toISOString();
       }
       updatedParticipant = record;

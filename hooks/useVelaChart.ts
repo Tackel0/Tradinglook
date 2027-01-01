@@ -1,6 +1,6 @@
 "use client";
 import {currentPriceAlertDraft} from "@/lib/alerts/priceDraft";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { createStore } from "zustand/vanilla";
 import type {
   Vela,
@@ -15,7 +15,7 @@ import { useChartStore } from "@/stores/useChartStore";
 import { useAlertStore } from "@/stores/useAlertStore";
 import { INDICATORS } from "@/lib/indicators/catalog";
 import { nativeIndicatorInputs as makeInputs } from "@/lib/indicators/nativeInputs";
-import { bindPineEngine, type PineEngineBinding } from "@/lib/indicators/engineOptions";
+import { bindPineEngine, destroyPineChart, type PineEngineBinding } from "@/lib/indicators/engineOptions";
 import {installTradingSettings} from "@/lib/chart/tradingSettings";
 import {rangePlan,navigationDepth,dateWindow} from "@/lib/chart/ranges";
 import { bindInfiniteHistory } from "@/lib/chart/infiniteHistory";
@@ -74,20 +74,24 @@ export function getPrimaryChart(): Vela | null {
 }
 if (typeof window !== "undefined" && process.env.NODE_ENV !== "production")
   (window as unknown as Record<string, unknown>).__afChart = getPrimaryChart;
+const isPhoneChartViewport = () =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+    && window.matchMedia("(max-width: 768px) and (pointer: coarse), (max-width: 1024px) and (max-height: 520px) and (pointer: coarse)").matches;
+
 export function useVelaChart(container: RefObject<HTMLDivElement | null>) {
   const [chart, setChart] = useState<Vela | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [readout] = useState(() => createStore<{ hovered: OHLCV | null; replayBar: OHLCV | null }>()(() => ({ hovered: null, replayBar: null })));
   const hoverFrame = useRef<number | null>(null);
-  const clearHover = () => {
+  const clearHover = useCallback(() => {
     if (hoverFrame.current !== null) cancelAnimationFrame(hoverFrame.current);
     hoverFrame.current = null;
     if (readout.getState().hovered) readout.setState({ hovered: null });
-  };
-  const setReplayBar = (replayBar: OHLCV | null) => {
+  }, [readout]);
+  const setReplayBar = useCallback((replayBar: OHLCV | null) => {
     if (readout.getState().replayBar !== replayBar) readout.setState({ replayBar });
-  };
+  }, [readout]);
   const symbol = useChartStore((s) => s.symbol),
     timeframe = useChartStore((s) => s.timeframe),
     chartType = useChartStore((s) => s.chartType),
@@ -108,10 +112,7 @@ export function useVelaChart(container: RefObject<HTMLDivElement | null>) {
   const nativeHistory=useRef<{chart:Vela;oldestTime:number;barsLoaded:number;reason:string}|null>(null);
   const feeds = useRef(new WeakMap<Vela, ReturnType<typeof trackChartFeed>>());
   const pineRef = useRef<PineEngineBinding | null>(null);
-  const isPhoneChartViewport = () =>
-    typeof window !== "undefined" && typeof window.matchMedia === "function"
-    && window.matchMedia("(max-width: 768px) and (pointer: coarse), (max-width: 1024px) and (max-height: 520px) and (pointer: coarse)").matches;
-  const navigateRecent = async (target: Vela, serial: number) => {
+  const navigateRecent = useCallback(async (target: Vela, serial: number) => {
     const state = useChartStore.getState(), epoch = state.feedEpoch, revision = marketChange.current,
       owner = useWorkspaceStore.getState().activeId, replayRevision = replaySerial.current;
     const valid = () => navigationSerial.current === serial && marketChange.current === revision && getPrimaryChart() === target &&
@@ -128,7 +129,7 @@ export function useVelaChart(container: RefObject<HTMLDivElement | null>) {
       if (framed) explicitRange.current = null;
     } catch (error) { if (valid()) state.toast("View reset failed", String(error), "error"); }
     finally { if (valid()) setLoading(false); }
-  };
+  }, [container]);
   useEffect(() => {
     let disposed = false;
     let instance: Vela | null = null;
@@ -145,7 +146,7 @@ export function useVelaChart(container: RefObject<HTMLDivElement | null>) {
           import("@/lib/orderflow/velaPlugins"),
           import("@/lib/drawings/fibonacciPlugin"),
         ]);
-        if (disposed || !container.current) return;
+        if (disposed || !container.current || useChartStore.getState().feedEpoch !== feedEpoch) return;
         plugins.registerOrderflowPlugins();
         fibonacci.registerFibonacciConstruction();
         off.push(
@@ -528,10 +529,8 @@ export function useVelaChart(container: RefObject<HTMLDivElement | null>) {
       replaySerial.current++;
       nativeHistory.current=null;
       off.forEach((fn) => fn());
-      try { instance?.destroy(); } finally {
-        if (pineRef.current === terminatePine) pineRef.current = null;
-        terminatePine?.();
-      }
+      if (pineRef.current === terminatePine) pineRef.current = null;
+      destroyPineChart(instance, terminatePine);
       indicatorHandles.clear();
       signatures.current.clear();
       if (primaryChart === instance) publishPrimaryChart(null);
@@ -539,7 +538,7 @@ export function useVelaChart(container: RefObject<HTMLDivElement | null>) {
     };
   // Vela's depth-only setMarket path preserves existing bars. A new feed generation
   // needs a new native session so market and synthetic history cannot be spliced.
-  }, [container,feedEpoch]);
+  }, [container, feedEpoch, readout, clearHover, setReplayBar, navigateRecent]);
   const timezone = useChartStore((s) => s.timezone);
   useEffect(() => {
     if (chart) applyTimezone(chart, timezone, symbol);
@@ -561,24 +560,24 @@ export function useVelaChart(container: RefObject<HTMLDivElement | null>) {
       present(bar) { const cursor = shared.replay.state.cursorTime; clearHover(); setReplayBar(cursor === null ? bar : useChartStore.getState().candles.findLast(value => value.time <= cursor) ?? null); },
       error: error => useChartStore.getState().toast("Replay failed", String(error), "error"),
     });
-  }, [chart]);
-  const candleLimit = useWorkspaceStore((s) => s.candleLimit);
+  }, [chart, clearHover, setReplayBar]);
+  const targetDepth = useWorkspaceStore((s) => configuredCandleDepth(isPhoneChartViewport(), s));
   useEffect(() => {
     if (!chart || constructedEpoch.current !== feedEpoch) return;
     if (chart.replay.state.active) return;
-    const targetDepth = configuredCandleDepth(isPhoneChartViewport());
     if ((chart.market.bars ?? 0) === targetDepth) return;
     let cancelled = false;
     setLoading(true);
     void chart
       .setMarket({ symbol: chart.market.symbol, timeframe: chart.market.timeframe, bars: targetDepth })
+      .catch(error => { if (!cancelled) useChartStore.getState().toast("History update failed", String(error), "error"); })
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [chart, candleLimit, feedEpoch]);
+  }, [chart, targetDepth, feedEpoch]);
   useEffect(() => {
     if (!chart) return;
     if(constructedEpoch.current!==feedEpoch)return;
@@ -651,7 +650,7 @@ export function useVelaChart(container: RefObject<HTMLDivElement | null>) {
     return () => {
       cancelled = true;
     };
-  }, [chart, symbol, timeframe, feedEpoch]);
+  }, [chart, symbol, timeframe, feedEpoch, container, clearHover, setReplayBar]);
   useEffect(() => {
     if (!chart) return;
     applyChartDisplayCurrency(chart, symbol, displayCurrency, fx.rates);
@@ -676,7 +675,7 @@ export function useVelaChart(container: RefObject<HTMLDivElement | null>) {
           `Using ${finer} bars to build ${block}-minute time-price opportunities.`,
         );
     }
-  }, [chart, chartType, timeframe]);
+  }, [chart, chartType, timeframe, symbol, container]);
   useEffect(() => {
     if (chart) {
       if (chart.drawings.getTool() !== nativeDrawingTool(drawing)) chart.drawings.setTool(nativeDrawingTool(drawing));
@@ -911,7 +910,7 @@ export function useVelaChart(container: RefObject<HTMLDivElement | null>) {
         ...(command.kind === "clear" ? { selectedDrawings: [] } : {}),
       });
     }
-  }, [chart, command]);
+  }, [chart, command, container, navigateRecent, symbol, timeframe]);
   return { chart, loading, loadingHistory, readout };
 }
 function focusFootprint(chart: Vela, width: number) {

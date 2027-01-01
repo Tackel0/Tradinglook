@@ -134,7 +134,6 @@ export function NoiseMeterPanel({
       setPatternTouched(false);
       setShowAllPatternMatches(false);
     }
-    // biome-ignore lint/correctness/useExhaustiveDependencies: sync only when external initialTicker prop changes
   }, [initialTicker]);
 
   const gapTouchedRef = useRef(gapTouched);

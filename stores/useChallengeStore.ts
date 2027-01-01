@@ -1,11 +1,11 @@
 "use client";
 import { create } from "zustand";
-import type { NewOrder } from "@/lib/trading/broker";
 import type {
   ChallengeJoinResponse,
   ChallengeLeaderboardRow,
   ChallengeMeState,
   ChallengeMeta,
+  ChallengeOrder,
   ChallengeOrderAction,
   ChallengeOrderResponse,
   ChallengeSnapshot,
@@ -108,7 +108,7 @@ export interface ChallengeStoreState {
     action: ChallengeOrderAction,
   ) => Promise<{ ok: boolean; error?: string; response?: ChallengeOrderResponse }>;
   placeOrder: (
-    order: NewOrder,
+    order: ChallengeOrder,
   ) => Promise<{ ok: boolean; error?: string; response?: ChallengeOrderResponse }>;
   closePosition: (
     symbol: string,

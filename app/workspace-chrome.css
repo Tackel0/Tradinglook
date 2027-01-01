@@ -2752,7 +2752,7 @@ body:has(.trading-app) {
 .phone-hub-kofi-cta {
   flex: 1 1 0;
   min-width: 0;
-  min-height: 36px;
+  min-height: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2775,7 +2775,7 @@ body:has(.trading-app) {
 .phone-hub-paypal-cta {
   flex: 1 1 0;
   min-width: 0;
-  min-height: 36px;
+  min-height: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -5139,6 +5139,9 @@ body:has(.trading-app) {
 }
 
 .ticket-risk-readout {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: right;
   color: var(--red, #f23645);
   font-size: 10px;
 }

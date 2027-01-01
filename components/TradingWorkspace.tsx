@@ -252,7 +252,7 @@ function Workspace({ deployment, initialSidebar, toolbarNotice }: WorkspaceProps
       const nextPath = symbolToBookmarkPath(symbol);
       if (window.location.pathname !== nextPath) {
         try {
-          window.history.replaceState(window.history.state, "", nextPath);
+          window.history.replaceState(window.history.state, "", nextPath + window.location.search + window.location.hash);
         } catch {
           // ignore history restrictions
         }

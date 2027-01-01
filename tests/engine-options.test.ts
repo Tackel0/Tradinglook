@@ -1,5 +1,5 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
-import { pineEngineOptions } from "@/lib/indicators/engineOptions";
+import { destroyPineChart, pineEngineOptions } from "@/lib/indicators/engineOptions";
 import { marketService } from "@/lib/market/service";
 import { useChartStore } from "@/stores/useChartStore";
 afterEach(() => vi.restoreAllMocks());
@@ -70,4 +70,17 @@ describe("shared chart scripting adapters", () => {
       bars[0].levels.reduce((s, l) => s + l.buyVolume + l.sellVolume, 0),
     ).toBe(2);
   });
+});
+
+it("unregisters pending scripts before destroying the chart and terminating its worker", () => {
+  const events: string[] = [];
+  const chart = {
+    indicators: () => [
+      {remove: () => events.push("script")},
+      {nativeType: "volume", remove: () => events.push("native")},
+    ],
+    destroy: () => events.push("destroy"),
+  };
+  destroyPineChart(chart as unknown as Parameters<typeof destroyPineChart>[0], () => events.push("terminate"));
+  expect(events).toEqual(["script", "destroy", "terminate"]);
 });

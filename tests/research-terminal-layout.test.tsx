@@ -130,11 +130,14 @@ describe("ResearchTerminal Layout & Pane Management", () => {
 
     it("carries an explicitly selected Optionsflow ticker into Insider research", async () => {
       const { container } = render(<ResearchTerminal initialView="optionsflow" initialTicker="AAPL" />);
+      // Resolve both lazy panes before interacting with their controls.
+      await act(async () => { await vi.dynamicImportSettled(); });
       const flow = await within(container).findByRole("region", { name: "Optionsflow" });
       fireEvent.change(within(flow).getByRole("textbox", { name: "US-Ticker" }), { target: { value: "MSFT" } });
       fireEvent.click(within(flow).getByRole("button", { name: "Optionsflow laden" }));
       const shortcuts = within(container.querySelector(".terminal-shortcuts") as HTMLElement);
       fireEvent.click(shortcuts.getByRole("button", { name: "Insider" }));
+      await act(async () => { await vi.dynamicImportSettled(); });
       const insiders = await within(container).findByRole("region", { name: "Insider-Recherche" });
       expect((within(insiders).getByRole("textbox", { name: "US-Aktie" }) as HTMLInputElement).value).toBe("MSFT");
       expect(useChartStore.getState().symbol).toBe("YF:MSFT");

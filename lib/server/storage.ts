@@ -45,7 +45,11 @@ export class JsonStore<T> {
       const entry = await cloudStore().getWithMetadata(cloudDocumentKey(this.name, this.dir(), dataDir()), { type: "json" });
       return structuredClone(entry ? entry.data as T : this.fallback());
     }
-    this.cached ??= await this.load();
+    // A concurrent write may have published a newer version while load awaited I/O.
+    if (this.cached === null) {
+      const loaded = await this.load();
+      this.cached ??= loaded;
+    }
     return structuredClone(this.cached);
   }
   /** Serialized read-modify-write. The updater may mutate or return a new value. */

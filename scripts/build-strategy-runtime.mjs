@@ -34,6 +34,10 @@ for (let i = 0; i < map.sources.length; i++) {
 }
 patchMagnifier(sources);
 patchStrategyAlerts(sources);
+// The pinned astring ESM build exports baseGenerator directly.
+const transpiler = sources.get("transpiler/index.ts");
+if (!transpiler?.includes("const baseGenerator = astring.baseGenerator")) throw new Error("Review PineTS generator exports.");
+sources.set("transpiler/index.ts", transpiler.replace(/const baseGenerator = astring\.baseGenerator[^;]+;/, "const baseGenerator = astring.baseGenerator;"));
 const sourceRoot = path.join(outputRoot, "pinets-source");
 const safePath = name => {
   const target = path.resolve(sourceRoot, name);

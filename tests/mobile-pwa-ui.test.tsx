@@ -273,6 +273,8 @@ describe("Mobile PWA & Touch UI regressions", () => {
     const osintOpt = within(listbox).getByRole("option", { name: /Marine AIS Vessels/i });
 
     fireEvent.click(osintOpt);
+    // Wait for the real lazy module before checking its controls on cold CI workers.
+    await act(async () => { await vi.dynamicImportSettled(); });
     expect(await within(container).findByRole("textbox", { name: "OSINT filter" })).toBeTruthy();
     expect(container.querySelector(".terminal-autocomplete")).toBeNull();
 

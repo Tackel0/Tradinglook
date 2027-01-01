@@ -1,3 +1,4 @@
+import { saveBrowserFailure } from "./browser-failure.mjs";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { randomBytes, scryptSync } from "node:crypto";
@@ -2953,6 +2954,9 @@ async function run() {
         2,
       ),
     );
+  } catch (error) {
+    await saveBrowserFailure(cdp, "viewport");
+    throw error;
   } finally {
     cdp?.close();
     if (chrome && chrome.exitCode === null) {

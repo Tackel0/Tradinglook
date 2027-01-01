@@ -84,8 +84,10 @@ export interface ChallengeJoinResponse extends ChallengeSnapshot {
   restored: boolean;
 }
 
+export type ChallengeOrder = Omit<NewOrder, "exitLevels"> & { exitLevels?: never };
+
 export type ChallengeOrderAction =
-  | { action: "place"; order: NewOrder }
+  | { action: "place"; order: ChallengeOrder }
   | { action: "close"; symbol: string; quantity?: number }
   | { action: "reverse"; symbol: string }
   | { action: "cancel"; orderId: string }

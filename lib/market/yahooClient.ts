@@ -13,7 +13,7 @@ import {
   type YahooSearchHit,
 } from "./yahoo";
 
-function byokHeaders(): Record<string, string> {
+export function byokHeaders(): Record<string, string> {
   const headers: Record<string, string> = {};
   const tdKey = twelveDataApiKey();
   if (tdKey) headers["X-TwelveData-Api-Key"] = tdKey;

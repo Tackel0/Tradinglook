@@ -117,7 +117,15 @@ jobs:
             echo "::error::No Chrome/Chromium binary available for E2E browser audit."
             exit 1
           fi
-          CHROME_PATH="$CHROME_BIN" node scripts/verify-terminal-e2e-browser.mjs
+          BROWSER_FAILURE_DIR="$RUNNER_TEMP/browser-failure" CHROME_PATH="$CHROME_BIN" node scripts/verify-terminal-e2e-browser.mjs
+      - name: Save browser diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: terminal-diagnostics
+          path: ${{ runner.temp }}/browser-failure
+          retention-days: 5
+          if-no-files-found: ignore
 
   mobile_viewport_audit:
     name: Mobile & Desktop Viewport Audit
@@ -153,7 +161,15 @@ jobs:
             echo "::error::No Chrome/Chromium binary available for viewport audit."
             exit 1
           fi
-          CHROME_PATH="$CHROME_BIN" node scripts/verify-mobile-viewports.mjs --standalone-dir "${{ runner.temp }}/affentrader-aca-ctx"
+          BROWSER_FAILURE_DIR="$RUNNER_TEMP/browser-failure" CHROME_PATH="$CHROME_BIN" node scripts/verify-mobile-viewports.mjs --standalone-dir "${{ runner.temp }}/affentrader-aca-ctx"
+      - name: Save browser diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: viewport-diagnostics
+          path: ${{ runner.temp }}/browser-failure
+          retention-days: 5
+          if-no-files-found: ignore
 
   deploy:
     name: Deploy to Azure Container Apps & Smoke Verify

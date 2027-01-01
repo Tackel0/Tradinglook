@@ -14,6 +14,14 @@ export function validPaperAccount(value:unknown):value is Account {
   if(Number(value.initialBalance)<=0||Number(value.leverage)<1||Number(value.feeRate)<0||Number(value.slippageBps)<0||!Number.isSafeInteger(value.seq)||Number(value.seq)<0)return false;
   if(!["positions","orders","fills","equity"].every(key=>Array.isArray(value[key])&&(value[key] as unknown[]).every(object)))return false;
   const account=value as unknown as Account,finite=(...values:unknown[])=>values.every(v=>typeof v==="number"&&Number.isFinite(v));
+  const { archived, peakEquity, worstDrawdown } = account;
+  if (peakEquity !== undefined && (!finite(peakEquity) || peakEquity < account.initialBalance)) return false;
+  if (worstDrawdown !== undefined && (!finite(worstDrawdown) || worstDrawdown < 0)) return false;
+  if (archived !== undefined && (!object(archived) || !object(archived.openFees) ||
+    ![archived.count, archived.trades, archived.wins].every(n => Number.isSafeInteger(n) && n >= 0) ||
+    archived.trades > archived.count || archived.wins > archived.trades ||
+    !finite(archived.realized, archived.fees, archived.gross, archived.loss) ||
+    Object.values(archived.openFees).some(fee => !finite(fee) || fee < 0))) return false;
   if(account.orders.some(o=>o.exitLevels!==undefined&&validateExitLevels(o.exitLevels,o.quantity)!==null))return false;
   if(account.orders.some(o=>!validPaperSource(o.createdSource)||!validPaperSource(o.fillSource)||!validPaperSource(o.modifiedSource)||o.revision!==undefined&&(!Number.isSafeInteger(o.revision)||o.revision<0)||o.modifiedAt!==undefined&&(!finite(o.modifiedAt)||o.modifiedAt<o.createdAt))||account.fills.some(f=>!validPaperSource(f.source)||f.priceBasis!==undefined&&!["bid","ask","last","limit"].includes(f.priceBasis)))return false;
   if(account.positions.some(p=>!isSymbolId(p.symbol)||!finite(p.quantity,p.avgPrice,p.openedAt,p.realizedPnl)||p.quantity===0||p.avgPrice<=0))return false;

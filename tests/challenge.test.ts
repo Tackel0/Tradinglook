@@ -31,6 +31,85 @@ describe("r/wallstreetbetsGER 100k Trading Challenge", () => {
     });
   });
 
+  const symbol = "YF:NVDA";
+  const buy = { symbol, type: "market", side: "buy", quantity: 10 } as const;
+
+  it("rejects malformed actions and explicit invalid closes without mutating positions", async () => {
+    const { token } = await service.joinOrRestore({ redditUsername: "LocalTest" });
+    const initial = await service.executeOrderAction(token, { action: "place", order: buy });
+    for (const quantity of [0, -1, 12, 1e-14, NaN]) {
+      await expect(service.executeOrderAction(token, { action: "close", symbol, quantity })).rejects.toMatchObject({ status: 400 });
+    }
+    await expect(service.executeOrderAction(token, { action: "unexpected" } as never)).rejects.toMatchObject({ status: 400 });
+    await expect(service.executeOrderAction(token, { action: "place", order: {
+      ...buy, exitLevels: [{ quantity: 10, stopLoss: 98, takeProfit: 105 }],
+    }} as never)).rejects.toMatchObject({ status: 400 });
+    const after = await service.getSnapshot(token);
+    expect(after.me?.account).toEqual(initial.me.account);
+    const partial = await service.executeOrderAction(token, { action: "close", symbol, quantity: 4 });
+    expect(partial.me.account.positions[0].quantity).toBe(6);
+    expect((await service.executeOrderAction(token, { action: "close", symbol })).me.account.positions).toEqual([]);
+  });
+
+  it("never widens an invalid cancellation scope", async () => {
+    const { token } = await service.joinOrRestore({ redditUsername: "LocalTest" });
+    for (const [market, price] of [[symbol, 99], ["BTCUSDT", 49000]] as const) {
+      await service.executeOrderAction(token, { action: "place", order: { ...buy, quantity: 1, symbol: market, type: "limit", price } });
+    }
+    await expect(service.executeOrderAction(token, { action: "cancelAll", symbol: "?" })).rejects.toMatchObject({ status: 400 });
+    await expect(service.executeOrderAction(token, { action: "cancelAll", symbl: symbol } as never)).rejects.toMatchObject({ status: 400 });
+    const after = await service.getSnapshot(token);
+    expect(after.me?.account.orders.map(o => o.status)).toEqual(["working", "working"]);
+  });
+
+  it("checks combined exposure at execution", async () => {
+    const { token } = await service.joinOrRestore({ redditUsername: "LocalTest" });
+    for (let i=0; i<2; i++) await service.executeOrderAction(token, {
+      action: "place", order: { ...buy, type: "limit", price: 99, quantity: 4000 },
+    });
+    prices[symbol] = 99;
+    const account = (await service.getSnapshot(token)).me!.account;
+    expect(account.positions[0].quantity).toBe(4000);
+    expect(account.orders.map(o => o.status)).toEqual(["filled","rejected"]);
+  });
+
+  it("persists stop-limit activation through a snapshot without a fill", async () => {
+    const { token } = await service.joinOrRestore({ redditUsername: "LocalTest" });
+    await service.executeOrderAction(token, { action: "place", order: { ...buy, type: "stop_limit", stopPrice: 105, price: 103 } });
+    prices[symbol] = 106;
+    expect((await service.getSnapshot(token)).me!.account.orders[0].triggered).toBe(true);
+    prices[symbol] = 102;
+    expect((await service.getSnapshot(token)).me!.account.fills).toHaveLength(1);
+  });
+
+  it("remembers intraminute drawdown even after recovery", async () => {
+    const { token } = await service.joinOrRestore({ redditUsername: "LocalTest" });
+    await service.executeOrderAction(token, { action: "place", order: { ...buy, quantity: 1000 } });
+    for (const price of [120,60,101]) {
+      prices[symbol] = price;
+      await service.getSnapshot(token);
+    }
+    expect((await service.getSnapshot(token)).leaderboard[0].maxDrawdown).toBeCloseTo(50.05, 2);
+  });
+
+  it("rejects a delayed market order after a concurrent execution", async () => {
+    const { token } = await service.joinOrRestore({ redditUsername: "LocalTest" });
+    let unblock!: () => void, entered!: () => void;
+    const gate = new Promise<void>(resolve => { unblock = resolve; });
+    const started = new Promise<void>(resolve => { entered = resolve; });
+    const delayed = new ChallengeService({ dir: () => tmpDir, priceResolver: async () => {
+      entered();
+      await gate;
+      return { [symbol]: 95 };
+    }});
+    const pending = delayed.executeOrderAction(token, {action:"place",order:buy});
+    await started;
+    await service.executeOrderAction(token, {action:"place",order:buy});
+    unblock();
+    await expect(pending).rejects.toMatchObject({status:409});
+    expect((await service.getSnapshot(token)).me!.account.fills).toHaveLength(1);
+  });
+
   afterEach(() => {
     rmSync(tmpDir, { recursive: true, force: true });
   });

@@ -6,9 +6,9 @@ import {paperCommands} from "./paperCommands";
 import type {NewOrder,Side} from "./broker";
 import {useOrderPresetStore} from "@/stores/useOrderPresetStore";
 import {ticketFromPreset} from "./presetActions";
-export function chartMarketOrder(symbol:string,side:Side,quantity:number):NewOrder {
+export function chartMarketOrder(symbol:string,side:Side,quantity:number) {
   if(!Number.isFinite(quantity)||quantity<=0)throw new Error("Enter a positive quantity before placing a chart order.");
-  return {symbol,side,type:"market",quantity};
+  return {symbol,side,type:"market",quantity} satisfies NewOrder;
 }
 /** Resolve the clicked cell before staging an order; an inactive chart cannot consume another cell's Replay account. */
 export function activateTradingChart(symbol:string,cellId:string){

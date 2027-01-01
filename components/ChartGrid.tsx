@@ -30,7 +30,7 @@ import { bindReplayClock, completedReplayBoundary } from "@/lib/chart/replayCloc
 import { workspaceReplay } from "@/lib/chart/workspaceReplay";
 import { chartTheme } from "@/lib/chart/theme";
 import { INDICATORS } from "@/lib/indicators/catalog";
-import { bindPineEngine } from "@/lib/indicators/engineOptions";
+import { bindPineEngine, destroyPineChart } from "@/lib/indicators/engineOptions";
 import { formatPrice, describeSymbol } from "@/lib/symbols";
 import { symbolLabel } from "@/lib/symbolId";
 import type { WorkspaceCell } from "@/types/workspace";
@@ -304,7 +304,7 @@ function SatelliteChart({
     return () => {
       disposed = true;
       off.forEach((fn) => fn());
-      try { chart?.destroy(); } finally { terminatePine?.(); }
+      destroyPineChart(chart, terminatePine);
       chartRef.current = null;
     };
   }, [signature, epoch, symbolEpoch]);

@@ -386,7 +386,13 @@ function OrderTicket({
               {ticketRisk.valid ? (
                 <span className="mono ticket-risk-readout">
                   -{fmt(ticketRisk.riskAmount ?? 0)} USDT ({fmt(ticketRisk.riskPercent ?? 0, 2)}%)
-                  {ticketRisk.riskRewardRatio !== null ? ` · R:R ${fmt(ticketRisk.riskRewardRatio, 2)}` : ""}
+                  {ticketRisk.riskRewardRatio !== null ? ` · R:R ${fmt(ticketRisk.riskRewardRatio, 2)} gross` : ""}
+                  {ticketRisk.rewardAmount !== null && (ticketRisk.riskAmount ?? 0) > 0 && (
+                    <>
+                      {` · ${fmt(ticketRisk.rewardAmount / ticketRisk.riskAmount!, 2)} net`}
+                      {ticketRisk.rewardAmount <= 0 && <strong role="status"> · Fees consume the target gain</strong>}
+                    </>
+                  )}
                 </span>
               ) : (
                 <span className="ticket-risk-hint">
@@ -799,7 +805,6 @@ export function TradingPanel() {
   const mode = usePaperStore((s) => s.mode);
   const challengeMode = useChallengeStore((s) => s.tradingMode);
   const challengeMe = useChallengeStore((s) => s.me);
-  const challengeToken = useChallengeStore((s) => s.token);
   const challengeActive = mode !== "replay" && challengeMode === "challenge" && Boolean(challengeMe);
   const account = challengeActive && challengeMe ? challengeMe.account : paperAccount;
   const [tab, setTab] = useState<"positions" | "orders" | "history" | "trades" | "account" | "challenge">("positions");

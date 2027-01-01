@@ -1,3 +1,4 @@
+import { saveBrowserFailure } from "./browser-failure.mjs";
 import { existsSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -474,6 +475,9 @@ async function run() {
 
     console.log("HEADLESS CHROME E2E PASS");
     console.log(JSON.stringify({ mainRoute, terminalRoute, terminalReload }, null, 2));
+  } catch (error) {
+    await saveBrowserFailure(cdp, "terminal");
+    throw error;
   } finally {
     cdp?.close();
     if (chrome && chrome.exitCode === null) {

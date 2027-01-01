@@ -187,7 +187,7 @@ export const usePaperStore = create<PaperState>()(
           set(quotePatch);
           return;
         }
-        const result = processPrice(account, symbol, price, time,false,false,time,source,quote);
+        const result = processPrice(account, symbol, price, time,false,false,time,source,quote,undefined,prices);
         set({ ...quotePatch, live: markToMarket(result.account, liquidationPrices(result.account,prices,state.liveBooks,quotePatch.liveSources,time), time) });
       },
       bar: (symbol, bar) => {
@@ -196,7 +196,7 @@ export const usePaperStore = create<PaperState>()(
         if(![bar.time,bar.open,bar.high,bar.low,bar.close].every(Number.isFinite)||Math.min(bar.open,bar.high,bar.low,bar.close)<=0||bar.high<Math.max(bar.open,bar.close)||bar.low>Math.min(bar.open,bar.close))return;
         if(state.replayBars[symbol]&&bar.time<state.replayBars[symbol].time)return;
         const prices = { ...state.replayPrices, [symbol]: bar.close };
-        const result = processReplayUpdate(state.replay, symbol,state.replayBars[symbol],bar,state.replaySource);
+        const result = processReplayUpdate(state.replay, symbol,state.replayBars[symbol],bar,state.replaySource,prices);
         set({ prices,replayPrices:prices,replayBars:{...state.replayBars,[symbol]:{...bar}},replayClock:bar.time, replay: markToMarket(result.account, prices, bar.time) });
       },
       startReplay: (simulated=false) =>

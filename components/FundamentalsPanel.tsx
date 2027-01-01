@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { FundamentalSnapshot } from "@/lib/screener/opportunities";
 import type { QuantTechnicalSnapshot } from "@/lib/quant/signals";
 import { isYahooTicker } from "@/lib/symbolId";
@@ -28,35 +28,8 @@ export function FundamentalsPanel({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const abortRef = useRef<AbortController | null>(null);
-  const lastInitialTickerRef = useRef<string | null>(null);
-
-  useEffect(() => {
-    if (preloaded?.ticker) {
-      lastInitialTickerRef.current = preloaded.ticker;
-      setTicker(preloaded.ticker);
-      if (preloaded.fundamentals) {
-        abortRef.current?.abort();
-        setLoading(false);
-        setSnapshot(preloaded.fundamentals);
-        setQuant(null);
-        if (preloaded.lastClose) setLastClose(preloaded.lastClose);
-        setError("");
-        return;
-      }
-      void loadTicker(preloaded.ticker);
-      return;
-    }
-    const cleanInitial = initialTicker.replace(/^YF:/i, "").trim().toUpperCase();
-    if (cleanInitial && (lastInitialTickerRef.current !== cleanInitial || !snapshot)) {
-      lastInitialTickerRef.current = cleanInitial;
-      setTicker(cleanInitial);
-      void loadTicker(cleanInitial);
-    }
-  }, [preloaded, initialTicker]);
-
-  useEffect(() => () => abortRef.current?.abort(), []);
-
-  const loadTicker = async (rawSymbol: string) => {
+  const loadedTicker = useRef(preloaded?.fundamentals?.ticker);
+  const loadTicker = useCallback(async (rawSymbol: string) => {
     const clean = rawSymbol.replace(/^YF:/i, "").trim().toUpperCase();
     abortRef.current?.abort();
     if (!isYahooTicker(clean)) {
@@ -68,7 +41,8 @@ export function FundamentalsPanel({
     abortRef.current = controller;
     setLoading(true);
     setError("");
-    if (snapshot && snapshot.ticker !== clean) {
+    if (loadedTicker.current !== clean) {
+      loadedTicker.current = undefined;
       setSnapshot(null);
       setQuant(null);
       setLastClose(0);
@@ -88,6 +62,7 @@ export function FundamentalsPanel({
         throw new Error(body.error ?? "Fundamentals unavailable.");
       }
       if (!controller.signal.aborted) {
+        loadedTicker.current = clean;
         setTicker(clean);
         setSnapshot(body.fundamentals);
         setQuant(body.quant ?? null);
@@ -100,7 +75,32 @@ export function FundamentalsPanel({
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (preloaded?.ticker) {
+      setTicker(preloaded.ticker);
+      if (preloaded.fundamentals) {
+        abortRef.current?.abort();
+        setLoading(false);
+        loadedTicker.current = preloaded.ticker;
+        setSnapshot(preloaded.fundamentals);
+        setQuant(null);
+        setLastClose(preloaded.lastClose ?? 0);
+        setError("");
+        return;
+      }
+      void loadTicker(preloaded.ticker);
+      return;
+    }
+    const cleanInitial = initialTicker.replace(/^YF:/i, "").trim().toUpperCase();
+    if (cleanInitial) {
+      setTicker(cleanInitial);
+      void loadTicker(cleanInitial);
+    }
+  }, [preloaded?.ticker, preloaded?.fundamentals, preloaded?.lastClose, initialTicker, loadTicker]);
+
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   const peDiscount =
     snapshot?.forwardPe != null &&

@@ -1,7 +1,7 @@
 import { KNOWN_EQUITY_TICKERS } from "@/lib/assetIcon";
 import { exactCompanyTicker, expandSearchAliases } from "@/lib/market/symbolAliases";
 import { normalizeInterval, parseInterval } from "@/lib/market/intervals";
-import { providerOf, tickerOf } from "@/lib/symbolId";
+import { isSymbolId, providerOf, tickerOf } from "@/lib/symbolId";
 import type { Timeframe } from "@/types/trading";
 
 const RESERVED_SEGMENTS = new Set([
@@ -33,7 +33,7 @@ const RESERVED_SEGMENTS = new Set([
 const DISALLOWED_FILE_EXT =
   /\.(?:js|mjs|cjs|css|map|json|xml|txt|html|htm|php|asp|aspx|jsp|ico|png|jpg|jpeg|gif|svg|webp|avif|woff|woff2|ttf|eot|wasm|webmanifest)$/i;
 
-const CRYPTO_QUOTE_SUFFIX = /^[A-Z0-9]{2,14}(?:USDT|USDC|FDUSD|BUSD)$/;
+const CRYPTO_QUOTE_SUFFIX = /^[A-Z0-9]{2,14}(?:USDT|USDC|FDUSD|BUSD|BTC|ETH|BNB|TRY|EUR)$/;
 
 const MAJOR_CRYPTO_SHORTHAND = new Set([
   "BTC", "ETH", "SOL", "BNB", "XRP", "DOGE", "ADA", "AVAX", "LINK", "DOT",
@@ -72,16 +72,16 @@ export function resolveUrlSymbol(rawSegment: string | undefined | null): string 
   if (/^YF:[A-Z0-9^.=_-]{1,20}$/.test(upper)) {
     return upper;
   }
-  if (/^IEX:[A-Z]{1,5}(?:\.[A-Z])?$/.test(upper) || /^SIP:[A-Z]{1,5}(?:\.[A-Z])?$/.test(upper)) {
+  if (/^(IEX|SIP):/.test(upper) && isSymbolId(upper)) {
     return upper;
   }
   if (/^HL:(?:[a-z0-9_-]{1,12}:)?[A-Za-z0-9._-]{1,16}$/i.test(trimmed)) {
     const rest = trimmed.slice(3);
     const colon = rest.indexOf(":");
     if (colon >= 0) {
-      return `HL:${rest.slice(0, colon).toLowerCase()}:${rest.slice(colon + 1).toUpperCase()}`;
+      return `HL:${rest.slice(0, colon).toLowerCase()}:${rest.slice(colon + 1)}`;
     }
-    return `HL:${rest.toUpperCase()}`;
+    return `HL:${rest}`;
   }
   if (/^BYBIT:(?:(?:LINEAR|SPOT):)?[A-Z0-9]{4,18}$/.test(upper)) {
     const rest = upper.slice(6);
@@ -91,7 +91,7 @@ export function resolveUrlSymbol(rawSegment: string | undefined | null): string 
     const pair = upper.replace(/^(?:KRK|KRAKEN):/, "").replace("-", "/");
     return `KRK:${pair}`;
   }
-  if (/^BINANCE:[A-Z0-9]{4,18}$/.test(upper)) {
+  if (/^BINANCE:[A-Z0-9]{4,24}$/.test(upper)) {
     return upper.slice(8);
   }
 
@@ -162,6 +162,7 @@ export function symbolToBookmarkPath(symbol: string): string {
     }
     return `/${encodeURIComponent(symbol)}`;
   }
+  if (provider === "binance" && resolveUrlSymbol(symbol) !== symbol) return `/BINANCE:${encodeURIComponent(symbol)}`;
   if (provider === "kraken") {
     return `/${encodeURIComponent(symbol.replace("/", "-"))}`;
   }

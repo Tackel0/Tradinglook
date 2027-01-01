@@ -42,6 +42,22 @@ export function bindPineEngine(chart: Vela): PineEngineBinding {
   return dispose;
 }
 
+/** Unregister pending scripts while the renderer still exists. Vela checks
+ * handle ownership when an in-flight prepare rejects on worker shutdown. */
+export function destroyPineChart(chart: Vela | null | undefined, terminate?: () => void) {
+  try {
+    try {
+      if (chart) for (const handle of chart.indicators()) {
+        if (!handle.nativeType) handle.remove();
+      }
+    } finally {
+      chart?.destroy();
+    }
+  } finally {
+    terminate?.();
+  }
+}
+
 export function pineEngineOptions(): PineWorkerOptions {
   return {
     importResolver: (path) =>

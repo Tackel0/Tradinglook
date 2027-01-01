@@ -56,8 +56,8 @@ export function clampCandleLimit(limit: number): number {
 }
 
 /** Resolve active chart history depth, using a lighter default on phones unless the user chose a custom limit. */
-export function configuredCandleDepth(isPhone: boolean): number {
-  const { candleLimit, candleLimitCustom } = useWorkspaceStore.getState();
+export function configuredCandleDepth(isPhone: boolean, settings: Pick<WorkspaceState, "candleLimit" | "candleLimitCustom"> = useWorkspaceStore.getState()): number {
+  const { candleLimit, candleLimitCustom } = settings;
   if (isPhone && !candleLimitCustom) return PHONE_DEFAULT_CANDLE_LIMIT;
   return clampCandleLimit(candleLimit);
 }

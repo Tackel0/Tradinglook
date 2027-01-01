@@ -76,7 +76,22 @@ export interface EquityPoint {
   equity: number;
 }
 
+interface FillTotals {
+  count: number;
+  realized: number;
+  fees: number;
+  trades: number;
+  wins: number;
+  gross: number;
+  loss: number;
+  // Unallocated opening fees at the boundary of the retained fill window.
+  openFees: Record<string, number>;
+}
+
 export interface Account {
+  archived?: FillTotals;
+  peakEquity?: number;
+  worstDrawdown?: number;
   initialBalance: number;
   cash: number;
   /** Maker/taker fee as a fraction of notional. */
@@ -157,8 +172,25 @@ export function marginUsed(account: Account, prices: Prices): number {
   );
 }
 
+// Do not reserve protective exits. For opposing orders only reserve the
+// portion beyond a flat position, consuming each closing allowance once.
+function reservedMargin(account: Account, exceptId?: string): number {
+  const available = new Map(account.positions.map(p => [p.symbol, p.quantity]));
+  let reserved = 0;
+  for (const order of account.orders) {
+    if (order.status !== "working" || order.reduceOnly || order.id === exceptId) continue;
+    const current = available.get(order.symbol) ?? 0;
+    const direction = order.side === "buy" ? 1 : -1;
+    const closing = Math.min(order.quantity, Math.max(0, -direction * current));
+    if (closing) available.set(order.symbol, current + direction * closing);
+    const notional = (order.quantity - closing) * (order.price ?? order.stopPrice ?? 0);
+    reserved += notional * (1 / account.leverage + account.feeRate);
+  }
+  return reserved;
+}
+
 export function buyingPower(account: Account, prices: Prices): number {
-  return Math.max(0, equityOf(account, prices) * account.leverage - marginUsed(account, prices) * account.leverage);
+  return Math.max(0, (equityOf(account, prices) - marginUsed(account, prices) - reservedMargin(account)) * account.leverage);
 }
 
 export interface Placement {
@@ -184,7 +216,7 @@ export function amendOrder(source:Account,id:string,patch:OrderPatch,expectedRev
   if(candidate.type==="limit"&&candidate.stopPrice!==undefined||candidate.type==="stop"&&candidate.price!==undefined)return fail("The order type does not support this price field.");
   if(candidate.reduceOnly){const position=positionOf(source,candidate.symbol)!;if(candidate.quantity>Math.abs(position.quantity)+EPSILON)return fail("Reduce-only quantity exceeds the remaining position.");if(candidate.takeProfit!==undefined||candidate.stopLoss!==undefined)return fail("Protective exit orders cannot create another bracket.");}
   const reference=candidate.price??candidate.stopPrice!;
-  if(exceedsBuyingPower(source,candidate,reference,prices))return fail("Insufficient buying power for the modified order.");
+  if(exceedsBuyingPower(source,candidate,reference,prices,id))return fail("Insufficient buying power for the modified order.");
   const changed=(["quantity","price","stopPrice","takeProfit","stopLoss"] as const).some(key=>candidate[key]!==original[key])||JSON.stringify(candidate.exitLevels??null)!==JSON.stringify(original.exitLevels??null);
   if(!changed)return {account:source,order:original,ok:true,fills:[]};
   if(!Number.isSafeInteger((original.revision??0)+1))return fail("This order reached its modification limit.");
@@ -194,7 +226,8 @@ export function amendOrder(source:Account,id:string,patch:OrderPatch,expectedRev
   for(const key of ["price","stopPrice","takeProfit","stopLoss"] as const)if(candidate[key]===undefined)delete order[key];
   if(order.oco&&order.reduceOnly&&order.quantity!==original.quantity){for(const sibling of account.orders){if(sibling.id===id||sibling.oco!==order.oco||!sibling.reduceOnly||sibling.symbol!==order.symbol||sibling.status!=="working")continue;if(!Number.isSafeInteger((sibling.revision??0)+1))return fail("A paired order reached its modification limit.");Object.assign(sibling,{quantity:order.quantity,revision:(sibling.revision??0)+1,modifiedAt:time,modifiedSource:executionSource});}}
   const last=prices[order.symbol];
-  const result=Number.isFinite(last)&&last>0?processPrice(account,order.symbol,last,time,true,true,time,executionSource,quote,id):{account,fills:[]};
+  const result=Number.isFinite(last)&&last>0?processPrice(account,order.symbol,last,time,true,true,time,executionSource,quote,id,prices):{account,fills:[]};
+  if (order.status === "rejected") return fail(order.reason!);
   const before=positionOf(source,order.symbol)?.quantity??0,after=positionOf(result.account,order.symbol)?.quantity??0;
   if(result.fills.length&&after!==0&&(Math.abs(after)>Math.abs(before)||Math.sign(after)!==Math.sign(before))){
     const book=validExecutionQuote(quote,time)&&((executionSource==="market"&&!quote.simulated)||(executionSource==="simulation"&&quote.simulated))?quote:undefined;
@@ -205,7 +238,7 @@ export function amendOrder(source:Account,id:string,patch:OrderPatch,expectedRev
 }
 
 function validate(account: Account, input: NewOrder, price: number | undefined): string | null {
-  if (!(input.quantity > 0) || !Number.isFinite(input.quantity)) return "Quantity must be positive.";
+  if (!(input.quantity >= EPSILON) || !Number.isFinite(input.quantity)) return "Quantity must be positive.";
   if (!isSymbolId(input.symbol)) return "Invalid symbol.";
   if(input.exitLevels!==undefined){const error=validateExitLevels(input.exitLevels,input.quantity);if(error)return error;}
   if(input.exitLevels?.length){
@@ -249,7 +282,9 @@ function exceedsBuyingPower(
   input: NewOrder,
   price: number,
   prices: Prices,
+  exceptId?: string,
 ): boolean {
+  if (input.reduceOnly) return false;
   const position = positionOf(account, input.symbol);
   const signed = input.side === "buy" ? input.quantity : -input.quantity;
   const current = position?.quantity ?? 0;
@@ -258,7 +293,7 @@ function exceedsBuyingPower(
   if (increase === 0) return false;
   const required = (increase * price) / account.leverage + increase * price * account.feeRate;
   const equity = equityOf(account, prices);
-  return required > equity - marginUsed(account, prices) + EPSILON;
+  return required > equity - marginUsed(account, prices) - reservedMargin(account, exceptId) + EPSILON;
 }
 
 /**
@@ -308,12 +343,13 @@ export function placeOrder(
   }
   account.orders.push(order);
   if (input.type === "market") {
-    const fills = fillOrder(account, order, price!, time, true,executionSource,book?(input.side==="buy"?"ask":"bid"):"last");
+    const fills = fillOrder(account, order, price!, time, true,executionSource,book?(input.side==="buy"?"ask":"bid"):"last",
+      book ? { ...prices, [input.symbol]: input.side === "buy" ? book.bid : book.ask } : prices);
     return { account, order: account.orders.find((o) => o.id === order.id)!, fills };
   }
   if (!price) return { account, order, fills: [] };
   // Marketable limit orders and stops already through the market execute at once.
-  const immediate = processPrice(account, input.symbol, prices[input.symbol]??price, time, true, true, time, executionSource, book, order.id);
+  const immediate = processPrice(account, input.symbol, prices[input.symbol]??price, time, true, true, time, executionSource, book, order.id, prices);
   const before = positionOf(source, input.symbol)?.quantity ?? 0;
   const after = positionOf(immediate.account, input.symbol)?.quantity ?? 0;
   if (immediate.fills.length && after !== 0 && (Math.abs(after) > Math.abs(before) || Math.sign(after) !== Math.sign(before))) {
@@ -440,6 +476,7 @@ function fillOrder(
   slippage: boolean,
   executionSource?:PaperExecutionSource,
   priceBasis:FillPriceBasis="last",
+  marks?: Prices,
 ): Fill[] {
   if(order.reduceOnly){
     const current=positionOf(account,order.symbol);
@@ -451,6 +488,18 @@ function fillOrder(
   const notional = order.quantity * price;
   const fee = notional * account.feeRate;
   let position = positionOf(account, order.symbol);
+  const current = position?.quantity ?? 0;
+  const projected = current + signed;
+  if (marks && projected !== 0 && (Math.abs(projected) > Math.abs(current) || Math.sign(projected) !== Math.sign(current))) {
+    const mark = marks[order.symbol] ?? rawPrice;
+    const equity = equityOf(account, marks) + signed * (mark - price) - fee;
+    const margin = marginUsed(account, marks) + (Math.abs(projected) - Math.abs(current)) * mark / account.leverage;
+    if (!Number.isFinite(equity) || !Number.isFinite(margin) || margin > equity + EPSILON) {
+      order.status = "rejected";
+      order.reason = "Insufficient buying power at the current executable price.";
+      return [];
+    }
+  }
   let realized = 0;
   if (position && Math.sign(position.quantity) !== Math.sign(signed)) {
     const closing = Math.min(Math.abs(signed), Math.abs(position.quantity));
@@ -492,7 +541,9 @@ function fillOrder(
     position: position.quantity,
   };
   account.fills.push(fill);
-  if (account.fills.length > 5000) account.fills.splice(0, account.fills.length - 5000);
+  while (account.fills.length > 5000) {
+    accumulateFill(account.archived ??= emptyTotals(), account.fills.shift()!);
+  }
   const stored = account.orders.find((o) => o.id === order.id);
   if (stored) {
     stored.status = "filled";
@@ -576,6 +627,7 @@ export function processPrice(
   executionSource?:PaperExecutionSource,
   quote?:ExecutableQuote,
   onlyOrderId?:string,
+  prices: Prices = {},
 ): ProcessResult {
   const account = mutateSource ? source : structuredClone(source);
   const fills: Fill[] = [];
@@ -588,6 +640,7 @@ export function processPrice(
     if(eligibleThrough!==undefined&&Math.max(order.createdAt,order.modifiedAt??order.createdAt)>eligibleThrough)continue;
     if (!account.orders.some((o) => o.id === order.id && o.status === "working")) continue;
     const executable=book?(order.side==="buy"?book.ask:book.bid):price;
+    const marks = { ...prices, [symbol]: book ? (order.side === "buy" ? book.bid : book.ask) : price };
     const basis:FillPriceBasis=book?(order.side==="buy"?"ask":"bid"):"last";
     // A resting limit order is filled at its own price even when the market
     // gaps through it; only a marketable limit gets the better market price.
@@ -595,14 +648,14 @@ export function processPrice(
       !improve ? limit : order.side === "buy" ? Math.min(limit, executable) : Math.max(limit, executable);
     if (order.type === "limit") {
       if (crossed(order.price!, executable, order.side, "limit"))
-        fills.push(...fillOrder(account, order, limitFill(order.price!), time, false,executionSource,improve?basis:"limit"));
+        fills.push(...fillOrder(account, order, limitFill(order.price!), time, false,executionSource,improve?basis:"limit", marks));
     } else if (order.type === "stop") {
       if (crossed(order.stopPrice!, price, order.side, "stop"))
-        fills.push(...fillOrder(account, order, executable, time, true,executionSource,basis));
+        fills.push(...fillOrder(account, order, executable, time, true,executionSource,basis, marks));
     } else if (order.type === "stop_limit") {
       if (!order.triggered && crossed(order.stopPrice!, price, order.side, "stop")){order.triggered=true;order.revision=(order.revision??0)+1;}
       if (order.triggered && crossed(order.price!, executable, order.side, "limit"))
-        fills.push(...fillOrder(account, order, limitFill(order.price!), time, false,executionSource,improve?basis:"limit"));
+        fills.push(...fillOrder(account, order, limitFill(order.price!), time, false,executionSource,improve?basis:"limit", marks));
     }
   }
   return { account, fills };
@@ -635,14 +688,14 @@ function triggerLevels(account: Account, symbol: string): number[] {
  * filled order cancels its OCO partner, so which of a target and a stop is
  * reached first on that path decides the outcome.
  */
-export function processBar(source: Account, symbol: string, bar: Bar,executionSource?:PaperExecutionSource): ProcessResult {
+export function processBar(source: Account, symbol: string, bar: Bar,executionSource?:PaperExecutionSource, prices: Prices = {}): ProcessResult {
   const account = structuredClone(source);
   const fills: Fill[] = [];
   const path =
     bar.close >= bar.open
       ? [bar.open, bar.high, bar.low, bar.close]
       : [bar.open, bar.low, bar.high, bar.close];
-  const visit = (price: number) => fills.push(...processPrice(account, symbol, price, bar.time, true,false,undefined,executionSource).fills);
+  const visit = (price: number) => fills.push(...processPrice(account, symbol, price, bar.time, true,false,undefined,executionSource,undefined,undefined,prices).fills);
   visit(path[0]);
   for (let i = 1; i < path.length; i++) {
     const to = path[i];
@@ -666,6 +719,10 @@ export function markToMarket(source: Account, prices: Prices, time: number): Acc
   const last = source.equity.at(-1);
   if (last && time - last.time < 60_000 && Math.abs(last.equity - equity) < 1e-9) return source;
   const account = structuredClone(source);
+  const legacy = source.peakEquity === undefined ? equityRange(source) : undefined;
+  account.peakEquity = Math.max(source.peakEquity ?? legacy!.peak, equity);
+  account.worstDrawdown = Math.max(source.worstDrawdown ?? legacy?.drawdown ?? 0,
+    account.peakEquity > 0 ? (account.peakEquity - equity) / account.peakEquity : 0);
   if (last && time - last.time < 60_000) account.equity[account.equity.length - 1] = { time: last.time, equity };
   else account.equity.push({ time, equity });
   if (account.equity.length > 5000) account.equity.splice(0, account.equity.length - 5000);
@@ -693,30 +750,65 @@ export function isClosingFill(fill: Fill): boolean {
   return Math.abs(before) >= EPSILON && Math.sign(before) !== Math.sign(signed);
 }
 
-export function accountStats(account: Account, prices: Prices): AccountStats {
-  const equity = equityOf(account, prices);
-  const unrealized = account.positions.reduce((s, p) => s + unrealizedPnl(p, prices[p.symbol] ?? p.avgPrice), 0);
-  const closing = account.fills.filter(isClosingFill);
-  const wins = closing.filter((f) => f.realizedPnl > 0);
-  const gross = wins.reduce((s, f) => s + f.realizedPnl, 0);
-  const loss = closing.filter((f) => f.realizedPnl < 0).reduce((s, f) => s - f.realizedPnl, 0);
-  let peak = account.initialBalance;
-  let drawdown = 0;
+function emptyTotals(): FillTotals {
+  return { count: 0, realized: 0, fees: 0, trades: 0, wins: 0, gross: 0, loss: 0, openFees: {} };
+}
+
+export function fillCount(account: Account): number {
+  return (account.archived?.count ?? 0) + account.fills.length;
+}
+
+function accumulateFill(totals: FillTotals, fill: Fill) {
+  totals.count++;
+  totals.fees += fill.fee;
+  totals.realized += fill.realizedPnl;
+  const key = "$" + fill.symbol;
+  const previous = totals.openFees[key] ?? 0;
+  if (!isClosingFill(fill)) {
+    totals.openFees[key] = previous + fill.fee;
+    return;
+  }
+  const before = Math.abs(fill.position - (fill.side === "buy" ? fill.quantity : -fill.quantity));
+  const closed = Math.min(before, fill.quantity);
+  const entryCost = previous * (closed / before);
+  // A reversal applies only the closing fraction of this fill's fee to this trade.
+  const newCost = fill.fee * (1 - closed / fill.quantity);
+  const net = fill.realizedPnl + newCost - entryCost;
+  if (fill.position === 0) delete totals.openFees[key];
+  else totals.openFees[key] = previous - entryCost + newCost;
+  totals.trades++;
+  if (net > 0) totals.wins++;
+  totals.gross += Math.max(0, net);
+  totals.loss += Math.max(0, -net);
+}
+
+function equityRange(account: Account) {
+  let peak = account.initialBalance, drawdown = 0;
   for (const point of account.equity) {
     peak = Math.max(peak, point.equity);
     drawdown = Math.max(drawdown, peak ? (peak - point.equity) / peak : 0);
   }
+  return { peak, drawdown };
+}
+
+export function accountStats(account: Account, prices: Prices): AccountStats {
+  const equity = equityOf(account, prices);
+  const unrealized = account.positions.reduce((s, p) => s + unrealizedPnl(p, prices[p.symbol] ?? p.avgPrice), 0);
+  const totals = account.archived ? structuredClone(account.archived) : emptyTotals();
+  for (const fill of account.fills) accumulateFill(totals, fill);
+  const { gross, loss } = totals;
+  const drawdown = account.worstDrawdown ?? equityRange(account).drawdown;
   return {
     equity,
     cash: account.cash,
     unrealized,
-    realized: account.fills.reduce((s, f) => s + f.realizedPnl, 0),
-    fees: account.fills.reduce((s, f) => s + f.fee, 0),
+    realized: totals.realized,
+    fees: totals.fees,
     margin: marginUsed(account, prices),
     buyingPower: buyingPower(account, prices),
     returnPercent: account.initialBalance ? ((equity - account.initialBalance) / account.initialBalance) * 100 : 0,
-    trades: closing.length,
-    winRate: closing.length ? (wins.length / closing.length) * 100 : null,
+    trades: totals.trades,
+    winRate: totals.trades ? (totals.wins / totals.trades) * 100 : null,
     profitFactor: loss > 0 ? gross / loss : gross > 0 ? Infinity : null,
     maxDrawdown: drawdown * 100,
   };

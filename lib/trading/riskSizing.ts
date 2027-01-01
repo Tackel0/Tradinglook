@@ -137,10 +137,7 @@ export function calculateRiskPositionSize(input: RiskSizeInput): RiskSizeResult 
     validTargetForSide(side, entryPrice, takeProfit)
   ) {
     const rewardDistance = Math.abs(takeProfit - entryPrice);
-    const netRewardPerUnit = Math.max(
-      0,
-      rewardDistance - (entryPrice + takeProfit) * cleanFee,
-    );
+    const netRewardPerUnit = rewardDistance - (entryPrice + takeProfit) * cleanFee;
     rewardAmount = quantity * netRewardPerUnit;
     riskRewardRatio = rewardDistance / stopDistance;
   }
@@ -217,10 +214,7 @@ export function evaluateTicketRisk(input: {
     validTargetForSide(side, entryPrice, takeProfit)
   ) {
     const rewardDistance = Math.abs(takeProfit - entryPrice);
-    const netRewardPerUnit = Math.max(
-      0,
-      rewardDistance - (entryPrice + takeProfit) * cleanFee,
-    );
+    const netRewardPerUnit = rewardDistance - (entryPrice + takeProfit) * cleanFee;
     rewardAmount = qty * netRewardPerUnit;
     riskRewardRatio = rewardDistance / stopDistance;
   }

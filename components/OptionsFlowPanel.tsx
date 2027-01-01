@@ -1,6 +1,7 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { BellPlus, Layers, RefreshCw, Sparkles, TrendingDown, TrendingUp } from "lucide-react";
+import { byokHeaders } from "@/lib/market/yahooClient";
 import { optionsBiasLabels, optionsFlowTicker } from "@/lib/market/optionsFlow";
 import {
   formatCompactCount,
@@ -408,7 +409,12 @@ export function OptionsFlowPanel({
     loading: boolean;
   }>({ key: "", closes: [], loading: false });
 
+  // A deferred mount can finish after the first keystroke. Only resync on
+  // a real change of the parent selection, never overwrite that draft.
+  const previousTicker = useRef(initialTicker);
   useEffect(() => {
+    if (previousTicker.current === initialTicker) return;
+    previousTicker.current = initialTicker;
     const resolved = resolveOptionsTarget(initialTicker);
     if (resolved) {
       setInput(resolved.display);
@@ -422,9 +428,10 @@ export function OptionsFlowPanel({
 
   // Fetch free 1-year daily closes once options chain data loads (for IV-vs-RV edge & walk-forward backtest)
   const historyKey = data ? `${data.assetClass}:${data.ticker}` : "";
+  const hasHistory = historyState.key === historyKey && historyState.closes.length > 0;
+  const assetForHistory = data?.assetClass, tickerForHistory = data?.ticker, displayForHistory = data?.display;
   useEffect(() => {
-    if (!data || !historyKey) return;
-    if (historyState.key === historyKey && historyState.closes.length > 0) return;
+    if (!historyKey || !tickerForHistory || hasHistory) return;
 
     const controller = new AbortController();
     setHistoryState({ key: historyKey, closes: [], loading: true });
@@ -432,9 +439,9 @@ export function OptionsFlowPanel({
     const loadHistory = async () => {
       try {
         let closes: number[] = [];
-        if (data.assetClass === "crypto") {
+        if (assetForHistory === "crypto") {
           const res = await fetch(
-            `/api/market?resource=klines&symbol=${encodeURIComponent(`${data.display}USDT`)}&interval=1d&limit=260`,
+            `/api/market?resource=klines&symbol=${encodeURIComponent(`${displayForHistory}USDT`)}&interval=1d&limit=260`,
             { signal: controller.signal },
           );
           if (res.ok) {
@@ -449,8 +456,8 @@ export function OptionsFlowPanel({
           const period2 = Math.floor(Date.now() / 1000);
           const period1 = period2 - 390 * 86_400;
           const res = await fetch(
-            `/api/yahoo?kind=chart&symbol=${encodeURIComponent(data.ticker)}&interval=1d&period1=${period1}&period2=${period2}`,
-            { signal: controller.signal },
+            `/api/yahoo?kind=chart&symbol=${encodeURIComponent(tickerForHistory)}&interval=1d&period1=${period1}&period2=${period2}`,
+            { headers: byokHeaders(), signal: controller.signal },
           );
           if (res.ok) {
             const payload = (await res.json()) as { rows?: unknown[] };
@@ -473,8 +480,7 @@ export function OptionsFlowPanel({
 
     void loadHistory();
     return () => controller.abort();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [historyKey]);
+  }, [historyKey, hasHistory, assetForHistory, tickerForHistory, displayForHistory]);
 
   const activeCloses = historyState.key === historyKey ? historyState.closes : [];
 
