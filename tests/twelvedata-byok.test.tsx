@@ -224,7 +224,7 @@ describe("BYOK opt-in persistence & guided MarketConnections modal", () => {
     expect(hasAlpacaCredentials()).toBe(false);
     expect(localStorage.getItem(ALPACA_STORAGE_KEY)).toBeNull();
 
-    // Switch to Twelve Data tab -> direct Twelve Data signup & API key links appear
+    // Switch to Twelve Data tab -> direct Twelve Data signup & API key links appear + Europe Free-plan disclaimer
     fireEvent.click(view.getByRole("tab", { name: /Twelve Data/i }));
     await waitFor(() => {
       expect(view.getByRole("link", { name: /Kostenlos bei Twelve Data registrieren/i }).getAttribute("href")).toBe(
@@ -233,6 +233,123 @@ describe("BYOK opt-in persistence & guided MarketConnections modal", () => {
       expect(view.getByRole("link", { name: /Twelve-Data API-Key direkt öffnen/i }).getAttribute("href")).toBe(
         "https://twelvedata.com/account/api-keys",
       );
+      expect(view.container.textContent).toContain("Grow-/Pro-Plan");
+      expect(view.container.textContent).toContain("automatisch die kostenlose US-Variante");
     });
+  });
+
+  it("auto-redirects European tickers to their US NYSE/NASDAQ variant on Alpaca & Twelve Data Free, while preserving EU tickers on paid Grow/Pro", async () => {
+    const { resolveUsFallbackTicker, isPaidTwelveDataPlan } = await import("@/lib/market/euToUsFallback");
+    const { useChartStore } = await import("@/stores/useChartStore");
+
+    expect(resolveUsFallbackTicker("SAP.DE")?.usTicker).toBe("SAP");
+    expect(resolveUsFallbackTicker("ASML.AS")?.usTicker).toBe("ASML");
+    expect(resolveUsFallbackTicker("NOVO-B.CO")?.usTicker).toBe("NVO");
+    expect(resolveUsFallbackTicker("NVD.DE")?.usTicker).toBe("NVDA");
+    expect(resolveUsFallbackTicker("^GDAXI")?.usTicker).toBe("EWG");
+    expect(resolveUsFallbackTicker("RHM.DE")).toBeNull();
+    expect(isPaidTwelveDataPlan("Basic")).toBe(false);
+    expect(isPaidTwelveDataPlan("Grow")).toBe(true);
+
+    // 1. Disconnected -> keeps YF:SAP.DE untouched
+    useChartStore.setState({ symbol: "BTCUSDT", toasts: [] });
+    useChartStore.getState().set({ symbol: "YF:SAP.DE" });
+    expect(useChartStore.getState().symbol).toBe("YF:SAP.DE");
+
+    // 2. Alpaca enabled -> automatically opens IEX:SAP + toast
+    useAlpacaStore.setState({ enabled: true });
+    useChartStore.setState({ symbol: "BTCUSDT", toasts: [] });
+    useChartStore.getState().set({ symbol: "YF:SAP.DE" });
+    expect(useChartStore.getState().symbol).toBe("IEX:SAP");
+    expect(useChartStore.getState().toasts.some((t) => t.title.includes("US-Variante"))).toBe(true);
+    useAlpacaStore.getState().disconnect();
+
+    // 3. Twelve Data Free (Basic) -> automatically opens YF:ASML + toast
+    useTwelveDataStore.setState({
+      enabled: true,
+      usage: { currentUsage: 1, planLimit: 800, planCategory: "Basic" },
+    });
+    useChartStore.setState({ symbol: "BTCUSDT", toasts: [] });
+    useChartStore.getState().set({ symbol: "YF:ASML.AS" });
+    expect(useChartStore.getState().symbol).toBe("YF:ASML");
+    expect(useChartStore.getState().toasts.some((t) => t.message.includes("ASML.AS"))).toBe(true);
+
+    // 4. Twelve Data Paid (Grow) -> preserves native YF:SAP.DE
+    useTwelveDataStore.setState({
+      enabled: true,
+      usage: { currentUsage: 1, planLimit: 5000, planCategory: "Grow" },
+    });
+    useChartStore.setState({ symbol: "BTCUSDT", toasts: [] });
+    useChartStore.getState().set({ symbol: "YF:SAP.DE" });
+    expect(useChartStore.getState().symbol).toBe("YF:SAP.DE");
+  });
+
+  it("handles Twelve Data HTTP 403 EU plan restriction cleanly and auto-falls back server-side in yahooChart", async () => {
+    const { yahooChart } = await import("@/lib/server/yahoo");
+    const { TwelveDataError } = await import("@/lib/server/twelvedata");
+    const requested: string[] = [];
+
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      requested.push(url);
+      if (url.includes("exchange=XETR")) {
+        return new Response(
+          JSON.stringify({
+            code: 403,
+            message: "SAP:XETR is available exclusively with Grow or Pro plan.",
+            status: "error",
+          }),
+          { status: 403 },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          meta: {
+            symbol: "SAP",
+            interval: "1day",
+            currency: "USD",
+            exchange: "NYSE",
+            exchange_timezone: "America/New_York",
+            type: "Common Stock",
+          },
+          values: [
+            { datetime: "2026-12-22", open: "252", high: "256", low: "250", close: "255", volume: "900000" },
+          ],
+          status: "ok",
+        }),
+        { status: 200 },
+      );
+    }) as unknown as typeof fetch;
+
+    // SAP.DE fails on XETR with 403 -> server automatically retries US NYSE listing SAP
+    const chart = await yahooChart(
+      { ticker: "SAP.DE", interval: "1d", period1: 1_760_000_000, period2: 1_767_000_000, extended: false },
+      fetcher,
+      { twelveDataKey: "td_free_key_123456" },
+    );
+    expect(requested.some((u) => u.includes("exchange=XETR"))).toBe(true);
+    expect(requested.some((u) => u.includes("symbol=SAP") && !u.includes("exchange=XETR"))).toBe(true);
+    expect(chart.bars[0].close).toBe(255);
+    expect(chart.meta.exchange).toContain("US-Fallback (SAP.DE)");
+
+    // RHM.DE has no NYSE/NASDAQ listing -> surfaces clear German 403 Grow/Pro message (NOT "API-Key ungültig")
+    await expect(
+      yahooChart(
+        { ticker: "RHM.DE", interval: "1d", period1: 1_760_000_000, period2: 1_767_000_000, extended: false },
+        fetcher,
+        { twelveDataKey: "td_free_key_123456" },
+      ),
+    ).rejects.toThrow(/Basic-Plan nicht enthalten.*Grow\/Pro/i);
+    try {
+      await twelveDataChart(
+        { ticker: "RHM.DE", interval: "1d", period1: 1_760_000_000, period2: 1_767_000_000 },
+        "td_free_key_123456",
+        fetcher,
+      );
+    } catch (e) {
+      expect(e).toBeInstanceOf(TwelveDataError);
+      expect((e as InstanceType<typeof TwelveDataError>).status).toBe(403);
+      expect((e as InstanceType<typeof TwelveDataError>).planRestricted).toBe(true);
+    }
   });
 });

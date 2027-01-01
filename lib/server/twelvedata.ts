@@ -71,9 +71,11 @@ const INTERVAL_MAP: Record<string, string> = {
 
 export class TwelveDataError extends Error {
   status: number;
-  constructor(message: string, status = 502) {
+  planRestricted: boolean;
+  constructor(message: string, status = 502, planRestricted = false) {
     super(message);
     this.status = status;
+    this.planRestricted = planRestricted;
   }
 }
 
@@ -146,7 +148,17 @@ async function tdFetchJson(
       typeof body.message === "string" && body.message.trim()
         ? body.message.trim()
         : `Twelve Data HTTP ${code}`;
-    if (code === 401 || code === 403 || /apikey|invalid api key/i.test(msg)) {
+    const isPlanGate =
+      /grow|pro|ultra|enterprise|plan|upgrade|exclusively|subscription|not available for your/i.test(msg) ||
+      (code === 403 && !/apikey|api key/i.test(msg));
+    if (isPlanGate) {
+      throw new TwelveDataError(
+        "Diese europäische/internationale Börse ist im kostenlosen Twelve-Data-Basic-Plan nicht enthalten (erst ab Grow/Pro; Free deckt US-Aktien & Forex ab).",
+        403,
+        true,
+      );
+    }
+    if (code === 401 || /apikey|invalid api key/i.test(msg)) {
       throw new TwelveDataError("Twelve Data API-Key ungültig oder abgelaufen.", 401);
     }
     if (code === 429 || /limit|credits/i.test(msg)) {

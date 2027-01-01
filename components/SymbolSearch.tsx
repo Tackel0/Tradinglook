@@ -936,7 +936,7 @@ function SymbolSearchModal({ target, sectionIndex }: { target: "chart" | "watchl
           <label>Data source
             <select aria-label="Equity data source" value={feed}
               onChange={event => { setEquityFeed(event.target.value as typeof equityFeed); setExchange("all"); }}>
-              <option value="yahoo" disabled={!yahooAvailable}>Twelve Data · Global / Xetra (BYOK)</option>
+              <option value="yahoo" disabled={!yahooAvailable}>Twelve Data · US &amp; Forex Free (EU ab Grow)</option>
               <option value="iex" disabled={!alpacaAvailable}>Alpaca · IEX only</option>
               {target === "chart" && <option value="sip" disabled={!alpacaAvailable}>Alpaca · delayed SIP history</option>}
             </select>
