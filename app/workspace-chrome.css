@@ -1647,11 +1647,9 @@ html[data-theme="light"] body:has(.trading-app.phone-workspace) {
   background: var(--surface);
   min-width: 0;
   flex-wrap: nowrap;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
+  overflow: hidden;
+  touch-action: manipulation;
 }
-.search-venue-bar::-webkit-scrollbar { display: none; }
 .search-venue-toggle {
   display: inline-flex;
   align-items: center;
@@ -2066,21 +2064,28 @@ body:has(.trading-app) {
   margin: 0;
 }
 
-/* Horizontal swipeable market tabs in Symbol Search on iPhone (no lone second-row wrap) */
+/* Static 2-row market tabs grid in Symbol Search on iPhone (never slides horizontally under touch) */
 .phone-workspace .search-modal .filter-tabs.market-tabs {
-  display: flex;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
   padding: 6px 12px;
+  overflow: hidden;
+  touch-action: manipulation;
 }
-.phone-workspace .search-modal .filter-tabs.market-tabs::-webkit-scrollbar { display: none; }
 .phone-workspace .search-modal .filter-tabs.market-tabs > button {
-  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 32px;
+  height: 32px;
+  padding: 0 4px;
+  font-size: 12px;
   white-space: nowrap;
-  border-radius: 999px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-radius: 8px;
 }
 
 /* Consistent iOS sheet grabber handle on bottom sheets and search modal */
@@ -2590,6 +2595,10 @@ body:has(.trading-app) {
 .asset-badge.has-image {
   border-color: color-mix(in srgb, var(--border) 70%, rgba(255, 255, 255, 0.16)) !important;
   background: transparent !important;
+}
+html[data-theme="light"] .asset-badge.has-image {
+  background: #1e2536 !important;
+  border-color: rgba(15, 23, 42, 0.16) !important;
 }
 .asset-badge-fallback {
   display: inline-flex;
