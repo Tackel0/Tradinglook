@@ -302,12 +302,22 @@ export const useChartStore = create<ChartState>()(
       removeIndicator: (id) =>
         set((s) => ({ indicators: s.indicators.filter((i) => i.id !== id) })),
       toast: (title, message, tone = "info") =>
-        set((s) => ({
-          toasts: [
-            ...s.toasts.slice(-5),
-            { id: crypto.randomUUID(), title, message, tone, time: Date.now() },
-          ],
-        })),
+        set((s) => {
+          const now = Date.now();
+          if (
+            s.toasts.some(
+              (t) => t.title === title && t.message === message && t.tone === tone && now - t.time < 4000,
+            )
+          ) {
+            return s;
+          }
+          return {
+            toasts: [
+              ...s.toasts.slice(-5),
+              { id: crypto.randomUUID(), title, message, tone, time: now },
+            ],
+          };
+        }),
       dismissToast: (id) =>
         set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
     }),

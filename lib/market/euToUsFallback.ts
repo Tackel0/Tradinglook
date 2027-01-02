@@ -1,5 +1,6 @@
 import { IEX_TICKER, tickerOf } from "@/lib/symbolId";
 import { expandSearchAliases } from "@/lib/market/symbolAliases";
+import { POPULAR } from "@/lib/markets";
 
 export interface UsFallbackResolution {
   /** Original requested non-US / index ticker (e.g. "SAP.DE", "ASML.AS", "NVD.DE"). */
@@ -176,6 +177,18 @@ const EU_TO_US_MAP: Readonly<Record<string, MappingEntry>> = {
 
 const NON_US_EXCHANGE_SUFFIX = /\.(?:DE|F|L|PA|AS|SW|MI|MC|ST|CO|OL|HE|BR|VI|IR|TO|T|HK|AX|SS|SZ)$/i;
 
+const KNOWN_US_TICKERS: ReadonlySet<string> = (() => {
+  const out = new Set<string>();
+  for (const item of [...(POPULAR.stock ?? []), ...(POPULAR.etf ?? [])]) {
+    const sym = item.ticker.trim().toUpperCase();
+    if (IEX_TICKER.test(sym)) out.add(sym);
+  }
+  for (const entry of Object.values(EU_TO_US_MAP)) {
+    if (IEX_TICKER.test(entry.usTicker)) out.add(entry.usTicker);
+  }
+  return out;
+})();
+
 /** Returns true if the Twelve Data plan category is a paid tier that includes European/global exchanges. */
 export function isPaidTwelveDataPlan(planCategory?: string | null): boolean {
   if (!planCategory) return false;
@@ -217,8 +230,19 @@ export function resolveUsFallbackTicker(rawSymbolOrTicker: string): UsFallbackRe
     }
   }
 
-  // Dynamic fallback via symbolAliases (catches all registered Xetra dual-listings of US equities)
+  // Same-ticker EU dual-listing of a known US stock/ETF (e.g. AAPL.DE, AAPL.SW, NVDA.DE, TSLA.L, SAP.PA)
   if (NON_US_EXCHANGE_SUFFIX.test(ticker)) {
+    const stem = ticker.replace(NON_US_EXCHANGE_SUFFIX, "");
+    if (stem && KNOWN_US_TICKERS.has(stem)) {
+      return {
+        originalTicker: ticker,
+        usTicker: stem,
+        usVenue: "US Listing (NYSE/NASDAQ)",
+        kind: "dual-listing",
+      };
+    }
+
+    // Dynamic fallback via symbolAliases (catches all registered Xetra dual-listings of US equities)
     const expanded = expandSearchAliases(ticker);
     for (const candidate of expanded.canonicalTickers) {
       if (candidate !== ticker && IEX_TICKER.test(candidate)) {

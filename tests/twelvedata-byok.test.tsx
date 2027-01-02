@@ -352,4 +352,106 @@ describe("BYOK opt-in persistence & guided MarketConnections modal", () => {
       expect((e as InstanceType<typeof TwelveDataError>).planRestricted).toBe(true);
     }
   });
+
+  it("classifies Twelve Data 429 credits error as 429 (not 403 EU plan), pins US stocks to country=United States, resolves AAPL.DE -> AAPL, and prefers Alpaca IEX for US stocks when both keys are connected", async () => {
+    const { clearTwelveDataCache, TwelveDataError } = await import("@/lib/server/twelvedata");
+    const { yahooChart } = await import("@/lib/server/yahoo");
+    const { resolveUsFallbackTicker } = await import("@/lib/market/euToUsFallback");
+    clearTwelveDataCache();
+
+    // 1. EU-suffixed US stocks resolve to their official US ticker
+    expect(resolveUsFallbackTicker("AAPL.DE")?.usTicker).toBe("AAPL");
+    expect(resolveUsFallbackTicker("AAPL.SW")?.usTicker).toBe("AAPL");
+    expect(resolveUsFallbackTicker("NVDA.DE")?.usTicker).toBe("NVDA");
+    expect(resolveUsFallbackTicker("TSLA.L")?.usTicker).toBe("TSLA");
+
+    // 2. Twelve Data 429 message containing "upgrading to a higher plan" MUST stay 429 (planRestricted=false)
+    const rateLimitFetch = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          code: 429,
+          message:
+            "You have run out of API credits for the current minute. 9 API credits were used, with the current limit being 8. Wait for the new minute to start, or consider upgrading to a higher plan.",
+          status: "error",
+        }),
+        { status: 429 },
+      ),
+    ) as unknown as typeof fetch;
+
+    try {
+      await twelveDataChart(
+        { ticker: "AAPL", interval: "5m", period1: 1_766_000_000, period2: 1_767_000_000 },
+        "td_rate_limit_key_1234",
+        rateLimitFetch,
+      );
+      expect.unreachable("should throw 429");
+    } catch (err) {
+      expect(err).toBeInstanceOf(TwelveDataError);
+      expect((err as InstanceType<typeof TwelveDataError>).status).toBe(429);
+      expect((err as InstanceType<typeof TwelveDataError>).planRestricted).toBe(false);
+    }
+
+    // 3. Plain US ticker sends country=United States to Twelve Data and US search hits sort ahead of foreign BMV/BCBA
+    const tdUrls: string[] = [];
+    const usPinFetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      tdUrls.push(url);
+      if (url.includes("/symbol_search")) {
+        return new Response(
+          JSON.stringify({
+            data: [
+              { symbol: "AAPL", instrument_name: "Apple CEDEAR", exchange: "BCBA", mic_code: "XBUE", country: "Argentina", instrument_type: "Depositary Receipt" },
+              { symbol: "AAPL", instrument_name: "Apple Inc.", exchange: "NASDAQ", mic_code: "XNGS", country: "United States", instrument_type: "Common Stock" },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          meta: { symbol: "AAPL", interval: "5min", currency: "USD", exchange: "NASDAQ", exchange_timezone: "America/New_York", type: "Common Stock" },
+          values: [{ datetime: "2026-12-31 15:55:00", open: "250", high: "251", low: "249", close: "250.5", volume: "1000" }],
+          status: "ok",
+        }),
+        { status: 200 },
+      );
+    }) as unknown as typeof fetch;
+
+    const aaplChart = await twelveDataChart(
+      { ticker: "AAPL", interval: "5m", period1: 1_766_000_000, period2: 1_767_000_000 },
+      "td_us_pin_key_123456",
+      usPinFetch,
+    );
+    expect(tdUrls[0]).toContain("country=United+States");
+    expect(aaplChart.meta.exchange).toBe("NASDAQ");
+
+    const hits = await twelveDataSearch("AAPL", "td_us_pin_key_123456", usPinFetch);
+    expect(hits).toHaveLength(1);
+    expect(hits[0]).toMatchObject({ symbol: "AAPL", exchange: "NASDAQ" });
+
+    // 4. When BOTH Alpaca and Twelve Data are connected, US stocks prefer Alpaca IEX first (0 Twelve Data credits spent)
+    const dualUrls: string[] = [];
+    const dualFetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      dualUrls.push(url);
+      if (url.startsWith("https://data.alpaca.markets/")) {
+        return new Response(
+          JSON.stringify({
+            bars: [{ t: "2026-12-31T15:55:00Z", o: 250, h: 251, l: 249.5, c: 250.8, v: 5000 }],
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("unexpected twelve data call", { status: 500 });
+    }) as unknown as typeof fetch;
+
+    const dualChart = await yahooChart(
+      { ticker: "AAPL", interval: "5m", period1: 1_766_000_000, period2: 1_767_000_000, extended: false },
+      dualFetch,
+      { twelveDataKey: "td_dual_key_123456", alpacaKey: "PK_DUAL_123", alpacaSecret: "SK_DUAL_456" },
+    );
+    expect(dualUrls).toHaveLength(1);
+    expect(dualUrls[0]).toContain("data.alpaca.markets/v2/stocks/AAPL/bars");
+    expect(dualChart.bars[0].close).toBe(250.8);
+  });
 });

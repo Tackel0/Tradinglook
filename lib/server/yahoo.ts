@@ -9,6 +9,7 @@ import { expandSearchAliases } from "@/lib/market/symbolAliases";
 import { resolveUsFallbackTicker } from "@/lib/market/euToUsFallback";
 import { IEX_TICKER, instrumentType, isYahooTicker, type InstrumentType } from "@/lib/symbolId";
 import {
+  clearTwelveDataCache,
   TwelveDataError,
   twelveDataChart,
   twelveDataQuotes,
@@ -51,7 +52,7 @@ export class ByokRequiredError extends Error {
 }
 
 export function clearYahooCache() {
-  // No Yahoo cache retained — all non-tokenized equity calls run strictly via user BYOK keys.
+  clearTwelveDataCache();
 }
 
 export interface ChartRequest {
@@ -190,11 +191,9 @@ export async function yahooChart(
 ): Promise<YahooChart> {
   validateChartRequest(r);
   const creds = resolveByok(byok);
-  const keyTag = creds.twelveDataKey
-    ? `td:${creds.twelveDataKey.slice(-6)}`
-    : creds.alpacaKey
-      ? `ap:${creds.alpacaKey.slice(-6)}`
-      : "";
+  const hasTd = validTwelveDataKey(creds.twelveDataKey);
+  const hasAlpaca = Boolean(creds.alpacaKey && creds.alpacaSecret);
+  const keyTag = `${hasTd ? `td:${creds.twelveDataKey!.slice(-6)}` : ""}${hasAlpaca ? `ap:${creds.alpacaKey!.slice(-6)}` : ""}`;
   if (!keyTag) throw new ByokRequiredError();
 
   const dedupKey = `${keyTag}:${r.ticker.trim().toUpperCase()}:${r.interval}:${r.period1}:${r.period2}:${r.extended ? 1 : 0}`;
@@ -204,17 +203,29 @@ export async function yahooChart(
   const run = async (): Promise<YahooChart> => {
     const rawUpper = r.ticker.trim().toUpperCase();
     const fallback = resolveUsFallbackTicker(rawUpper);
-    const hasAlpaca = Boolean(creds.alpacaKey && creds.alpacaSecret);
+    const isUsTicker = IEX_TICKER.test(rawUpper);
 
-    if (validTwelveDataKey(creds.twelveDataKey)) {
+    // When Alpaca IEX is connected and the requested symbol is a US equity/ETF, prefer Alpaca IEX
+    // first (real-time, 200 req/min) so Twelve Data's 8/min Free Basic quota is never wasted on US stocks.
+    if (hasAlpaca && isUsTicker) {
+      try {
+        const apChart = await fetchAlpacaByokChart(r, creds.alpacaKey!, creds.alpacaSecret!, fetcher);
+        if (apChart.bars.length > 0 || !hasTd) return apChart;
+      } catch (apErr) {
+        if (!hasTd) throw apErr;
+      }
+    }
+
+    if (hasTd) {
       try {
         return await twelveDataChart(
           { ticker: r.ticker, interval: r.interval, period1: r.period1, period2: r.period2 },
-          creds.twelveDataKey,
+          creds.twelveDataKey!,
           fetcher,
         );
       } catch (err) {
-        if (err instanceof TwelveDataError && err.planRestricted && fallback) {
+        const isTdRecoverable = err instanceof TwelveDataError && (err.planRestricted || err.status === 429);
+        if (isTdRecoverable && fallback) {
           // Automatically fall back to official US NYSE/NASDAQ listing or liquid US ETF proxy
           const fallbackChart =
             hasAlpaca && IEX_TICKER.test(fallback.usTicker)
@@ -224,25 +235,32 @@ export async function yahooChart(
                   creds.alpacaSecret!,
                   fetcher,
                 )
-              : await twelveDataChart(
-                  { ticker: fallback.usTicker, interval: r.interval, period1: r.period1, period2: r.period2 },
-                  creds.twelveDataKey,
-                  fetcher,
-                );
-          return {
-            ...fallbackChart,
-            meta: {
-              ...fallbackChart.meta,
-              exchange: `${fallback.usVenue} · US-Fallback (${fallback.originalTicker})`,
-            },
-          };
+              : err.planRestricted
+                ? await twelveDataChart(
+                    { ticker: fallback.usTicker, interval: r.interval, period1: r.period1, period2: r.period2 },
+                    creds.twelveDataKey!,
+                    fetcher,
+                  )
+                : null;
+          if (fallbackChart) {
+            return {
+              ...fallbackChart,
+              meta: {
+                ...fallbackChart.meta,
+                exchange: `${fallback.usVenue} · US-Fallback (${fallback.originalTicker})`,
+              },
+            };
+          }
+        }
+        if (hasAlpaca && isUsTicker) {
+          return fetchAlpacaByokChart(r, creds.alpacaKey!, creds.alpacaSecret!, fetcher);
         }
         throw err;
       }
     }
 
     if (hasAlpaca) {
-      if (IEX_TICKER.test(rawUpper)) {
+      if (isUsTicker) {
         return fetchAlpacaByokChart(r, creds.alpacaKey!, creds.alpacaSecret!, fetcher);
       }
       if (fallback && IEX_TICKER.test(fallback.usTicker)) {

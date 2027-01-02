@@ -542,6 +542,10 @@ function SymbolSearchModal({ target, sectionIndex }: { target: "chart" | "watchl
 
   const apiQuoteTickers = useMemo(() => {
     if (!alpacaEnabled && !twelveDataEnabled) return [] as string[];
+    // Twelve Data Free (Basic) allows only 8 API credits/minute (1 credit per quoted symbol).
+    // Never burn credits on an empty browse list when only Twelve Data is connected; cap search quotes to 3.
+    if (!alpacaEnabled && !debounced.trim()) return [] as string[];
+    const maxTickers = alpacaEnabled ? 12 : 3;
     const out: string[] = [];
     const seen = new Set<string>();
     const add = (ticker: string) => {
@@ -556,7 +560,7 @@ function SymbolSearchModal({ target, sectionIndex }: { target: "chart" | "watchl
       if (prov === "alpaca" && !alpacaEnabled) continue;
       if (prov === "yahoo" && !twelveDataEnabled && !(alpacaEnabled && IEX_TICKER.test(tickerOf(row.symbol)))) continue;
       add(tickerOf(row.symbol));
-      if (out.length >= 12) break;
+      if (out.length >= maxTickers) break;
     }
     const upper = debounced.trim().toUpperCase();
     if (
@@ -568,7 +572,7 @@ function SymbolSearchModal({ target, sectionIndex }: { target: "chart" | "watchl
     ) {
       add(upper);
     }
-    return out.slice(0, 12);
+    return out.slice(0, maxTickers);
   }, [alpacaEnabled, twelveDataEnabled, results, debounced, market, crypto]);
   const apiQuoteKey = apiQuoteTickers.join(",");
   useEffect(() => {
