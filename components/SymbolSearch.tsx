@@ -47,7 +47,35 @@ const STABLE_QUOTE = /(?:USDT|USDC)$/;
 const DEFAULT_KRAKEN_PAIRS = ["BTC/USD", "ETH/USD", "SOL/USD"];
 const BYBIT_PERPS = "bybit-linear";
 const RECENT_SYMBOLS_KEY = "affentrader-recent-symbols";
+const HIDE_CRYPTO_STOCKS_KEY = "affentrader-hide-crypto-stocks";
 const MAX_RECENT_SYMBOLS = 6;
+
+function readHideCryptoStocks(): boolean | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(HIDE_CRYPTO_STOCKS_KEY);
+    if (raw === "1") return true;
+    if (raw === "0") return false;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function writeHideCryptoStocks(value: boolean): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(HIDE_CRYPTO_STOCKS_KEY, value ? "1" : "0");
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function isCryptoBrokerEquity(row: Row): boolean {
+  const prov = providerOf(row.symbol);
+  if (prov === "alpaca" || prov === "yahoo") return false;
+  return Boolean(row.canonicalBase) || row.type === "stock";
+}
 
 function readRecentSymbols(): string[] {
   if (typeof window === "undefined") return [];
@@ -110,6 +138,7 @@ function SymbolSearchModal({ target, sectionIndex }: { target: "chart" | "watchl
     useAlpacaStore.getState().enabled && !useTwelveDataStore.getState().enabled ? "iex" : "yahoo",
   );
   const [venueControlsOpen, setVenueControlsOpen] = useState(false);
+  const [hideCryptoPref, setHideCryptoPref] = useState<boolean | null>(() => readHideCryptoStocks());
   const [recents, setRecents] = useState<string[]>(() => readRecentSymbols());
   const [apiQuotes, setApiQuotes] = useState<Record<string, number>>({});
   const searchPreferences = useWorkspaceStore((s) => s.searchPreferences);
@@ -485,13 +514,21 @@ function SymbolSearchModal({ target, sectionIndex }: { target: "chart" | "watchl
       price: livePrice,
     };
   }, [includeAlpacaIex, alpaca, market, debounced, apiQuotes, equityRows, crypto]);
+  const hideCryptoEquities =
+    hideCryptoPref !== null
+      ? hideCryptoPref
+      : (market === "stock" || market === "etf") && connectedApiProviders.length > 0;
   const tokenizedEquityRows = useMemo<Row[]>(() => (
-    crossStockSearch
+    crossStockSearch && !hideCryptoEquities
       ? [...crypto, ...krakenRows, ...perpRows, ...bybitRows].filter(r => Boolean(r.canonicalBase))
       : []
-  ), [crossStockSearch, crypto, krakenRows, perpRows, bybitRows]);
+  ), [crossStockSearch, hideCryptoEquities, crypto, krakenRows, perpRows, bybitRows]);
+  const allMarketRows = useMemo<Row[]>(() => {
+    const base = [...crypto, ...krakenRows, ...perpRows, ...bybitRows, ...listings, ...equityRows, ...(liveDirectRow ? [liveDirectRow] : [])];
+    return hideCryptoEquities ? base.filter((row) => !isCryptoBrokerEquity(row)) : base;
+  }, [crypto, krakenRows, perpRows, bybitRows, listings, equityRows, liveDirectRow, hideCryptoEquities]);
   const results = useMemo(() => rankedSearchRows(
-    market === "all" ? [...crypto, ...krakenRows, ...perpRows, ...bybitRows, ...listings, ...equityRows, ...(liveDirectRow ? [liveDirectRow] : [])] :
+    market === "all" ? allMarketRows :
     market === "crypto" ? [...crypto, ...krakenRows, ...bybitRows] :
     market === "perps" ? [...perpRows, ...bybitRows] :
     alpaca(market) ? [...(direct ? [direct] : []), ...equityRows] :
@@ -501,7 +538,7 @@ function SymbolSearchModal({ target, sectionIndex }: { target: "chart" | "watchl
     { ...searchPreferences, enabledExchanges: sources },
     crossTickers,
     connectedApiProviders,
-  ), [market, crypto, krakenRows, perpRows, bybitRows, listings, equityRows, alpaca, direct, liveDirectRow, crossStockSearch, tokenizedEquityRows, term, sources, searchPreferences, crossTickers, connectedApiProviders]);
+  ), [market, allMarketRows, crypto, krakenRows, perpRows, bybitRows, listings, equityRows, alpaca, direct, liveDirectRow, crossStockSearch, tokenizedEquityRows, term, sources, searchPreferences, crossTickers, connectedApiProviders]);
 
   const apiQuoteTickers = useMemo(() => {
     if (!alpacaEnabled && !twelveDataEnabled) return [] as string[];
@@ -785,6 +822,21 @@ function SymbolSearchModal({ target, sectionIndex }: { target: "chart" | "watchl
               : `Börsen: ${allExchangesEnabled ? "Alle" : `${searchPreferences.enabledExchanges.length}/${SEARCH_EXCHANGES.length}`}${activePriorityPreview ? ` · ${activePriorityPreview}` : ""}`}
           </span>
         </button>
+        {market === "all" || market === "stock" || market === "etf" ? (
+          <button
+            type="button"
+            className={`search-venue-toggle${hideCryptoEquities ? " active" : ""}`}
+            aria-pressed={hideCryptoEquities}
+            title="Tokenisierte Aktien & Aktien-Perps von Krypto-Brokern (Binance, Hyperliquid, Bybit, Kraken) ausblenden"
+            onClick={() => {
+              const next = !hideCryptoEquities;
+              setHideCryptoPref(next);
+              writeHideCryptoStocks(next);
+            }}
+          >
+            <span>Ohne Krypto-Aktien</span>
+          </button>
+        ) : null}
         {(!allExchangesEnabled || !isDefaultPriority) ? (
           <button
             type="button"

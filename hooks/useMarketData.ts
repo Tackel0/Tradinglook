@@ -21,6 +21,8 @@ import { ruleMarketSubscriptions } from "@/lib/alerts/dependencies";
 import { useAlertOwnership } from "./useAlertOwnership";
 import { browserAlertOwner, editAlerts } from "@/lib/alerts/browserOwnership";
 import { useAlpacaStore } from "@/stores/useAlpacaStore";
+import { useServerStore } from "@/stores/useServerStore";
+import { serverAlerts } from "@/lib/alerts/serverClient";
 import { useTradeRecorder } from "./useTradeRecorder";
 import { useReplayDepthCapture } from "./useReplayDepthCapture";
 export function useMarketData(options?: { watchQuotesActive?: boolean; phoneMode?: boolean }) {
@@ -150,11 +152,32 @@ export function useMarketData(options?: { watchQuotesActive?: boolean; phoneMode
         });
       }, valid);
       if (!valid()) return;
-      for (const {alert} of firings ?? []) {
+      for (const {alert, log} of firings ?? []) {
         const body = `${symbol} reached ${formatPrice(price)} ${describeSymbol(symbol).quote}${simulated ? " · SIMULATION" : ""}`;
         useChartStore.getState().toast(alert.name, body, "success");
         if (alert.sound) playChime();
         if (alert.browserNotification) browserNotify(alert.name, body);
+        if (alert.webhook?.url) {
+          const serverKey = useServerStore.getState().key;
+          if (serverKey) {
+            void serverAlerts.forward(
+              serverKey,
+              {
+                id: log.id,
+                ruleId: alert.id,
+                name: alert.name,
+                symbol: alert.symbol,
+                timeframe: alert.timeframe,
+                price,
+                time,
+                message: alert.message ?? body,
+                source: "browser",
+                simulated,
+              },
+              alert.webhook,
+            ).catch((error) => useChartStore.getState().toast("Webhook not queued", String(error), "error"));
+          }
+        }
       }
     };
     const offTick = marketService.onTick((t) =>
